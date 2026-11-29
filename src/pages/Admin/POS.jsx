@@ -89,7 +89,7 @@ export default function POS({
   const handleSaveUtilityBill = async (shouldPrint = false) => {
     const billAmt = Number(utilityAmount || 0);
     if (!billAmt || billAmt <= 0) {
-      notify.error("කරුණාකර ගෙවන ලද බිල්පත් මුදල (Bill Amount) ඇතුළත් කරන්න.");
+      notify.error("Please enter a valid Bill Amount.");
       return;
     }
 
@@ -196,7 +196,13 @@ export default function POS({
   // Favorite Items
   const [favoriteItemIds, setFavoriteItemIds] = useState(() => {
     const saved = localStorage.getItem('posFavorites');
-    return saved ? JSON.parse(saved) : [];
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed.map(String);
+      } catch (e) {}
+    }
+    return [];
   });
 
   useEffect(() => {
@@ -204,24 +210,37 @@ export default function POS({
       try {
         const data = await settingsService.getSetting('pos_favorites');
         if (data && Array.isArray(data.itemIds)) {
-          setFavoriteItemIds(data.itemIds);
-          localStorage.setItem('posFavorites', JSON.stringify(data.itemIds));
+          const stringIds = data.itemIds.map(String);
+          setFavoriteItemIds(stringIds);
+          localStorage.setItem('posFavorites', JSON.stringify(stringIds));
+        } else if ((!localStorage.getItem('posFavorites')) && posCategories && posCategories.length > 0) {
+          const initialFavs = posCategories.flatMap(c => c.items || [])
+            .filter(i => i && (i.isFavorite === true || i.favorite === true))
+            .map(i => String(i.id));
+          if (initialFavs.length > 0) {
+            setFavoriteItemIds(initialFavs);
+            localStorage.setItem('posFavorites', JSON.stringify(initialFavs));
+            settingsService.setSetting('pos_favorites', { itemIds: initialFavs }).catch(() => {});
+          }
         }
       } catch (e) {
         console.error("Error loading POS favorites from Supabase", e);
       }
     };
     loadSavedFavorites();
-  }, []);
+  }, [posCategories]);
 
   const toggleFavorite = useCallback(async (e, item) => {
     e.stopPropagation();
-    const itemId = item.id;
+    if (!item || !item.id) return;
+    const itemIdStr = String(item.id);
+    const isCurrentlyFav = favoriteItemIds.some(id => String(id) === itemIdStr);
+    
     let updated;
-    if (favoriteItemIds.includes(itemId)) {
-      updated = favoriteItemIds.filter(id => id !== itemId);
+    if (isCurrentlyFav) {
+      updated = favoriteItemIds.filter(id => String(id) !== itemIdStr);
     } else {
-      updated = [...favoriteItemIds, itemId];
+      updated = [...favoriteItemIds, itemIdStr];
     }
     setFavoriteItemIds(updated);
     localStorage.setItem('posFavorites', JSON.stringify(updated));
@@ -231,7 +250,27 @@ export default function POS({
     } catch (err) {
       console.error("Error saving POS favorites list to DB", err);
     }
-  }, [favoriteItemIds]);
+
+    // Clean up hardcoded isFavorite/favorite in pos_categories so it doesn't lock items
+    try {
+      const parentCat = posCategories.find(c => (c.items || []).some(i => String(i.id) === itemIdStr));
+      if (parentCat && parentCat.items) {
+        const targetItem = parentCat.items.find(i => String(i.id) === itemIdStr);
+        if (targetItem && (targetItem.isFavorite !== undefined || targetItem.favorite !== undefined)) {
+          const updatedItems = parentCat.items.map(i => {
+            if (String(i.id) === itemIdStr) {
+              const { isFavorite, favorite, ...rest } = i;
+              return { ...rest, isFavorite: !isCurrentlyFav };
+            }
+            return i;
+          });
+          await categoryService.updateCategory(parentCat.id, { items: updatedItems });
+        }
+      }
+    } catch (catErr) {
+      // Non-blocking
+    }
+  }, [favoriteItemIds, posCategories]);
 
   // Categories & Items
   const allItems = useMemo(() => {
@@ -240,7 +279,7 @@ export default function POS({
 
   const displayCategories = useMemo(() => {
     const favItems = allItems.filter(item => 
-      item.isFavorite === true || item.favorite === true || favoriteItemIds.includes(item.id)
+      favoriteItemIds.some(id => String(id) === String(item.id))
     );
 
     const favCategory = {
@@ -334,7 +373,7 @@ export default function POS({
 
     const cName = (customSaleData ? customSaleData.customerName : customerName || '').trim();
     if (!cName || cName === 'Valued Customer' || cName === 'No Name Provided') {
-      notify.error("Bill එක Print කිරීමට Customer Name එක ඇතුළත් කිරීම අනිවාර්ය වේ!");
+      notify.error("Customer Name is required to print or view invoice!");
       const input = document.getElementById('pos-customer-name-input');
       if (input) {
         input.focus();
@@ -372,7 +411,7 @@ export default function POS({
     const trimmedCustomerName = customerName.trim();
 
     if (shouldPrint && !trimmedCustomerName) {
-      notify.error("Bill එක Print කිරීමට Customer Name එක ඇතුළත් කිරීම අනිවාර්ය වේ!");
+      notify.error("Customer Name is required to print or complete invoice!");
       const input = document.getElementById('pos-customer-name-input');
       if (input) {
         input.focus();
@@ -541,15 +580,15 @@ export default function POS({
     const pct = customPct !== null ? Number(customPct) : Number(discount || 0);
 
     if (!pct || pct <= 0) {
-      notify.error("කරුණාකර Discount ප්‍රතිශතය (%) ඇතුළත් කරන්න (උදා: 10)");
+      notify.error("Please enter a discount percentage (%) (e.g. 10)");
       return;
     }
     if (!rawSubTotal || rawSubTotal <= 0) {
-      notify.error("Discount යෙදීමට පෙර භාණ්ඩ Cart එකට එකතු කරන්න");
+      notify.error("Add items to cart before applying discount");
       return;
     }
     if (pct > 100) {
-      notify.error("Discount ප්‍රතිශතය 100% කට වඩා වැඩි විය නොහැක");
+      notify.error("Discount percentage cannot exceed 100%");
       return;
     }
 
@@ -1258,7 +1297,7 @@ export default function POS({
                   <div className={`space-y-1 ${isPricingExpanded ? 'pt-1.5' : 'pt-1'}`}>
                     {cashDiff >= 0 ? (
                       <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-slate-300">Change Due (ඉතිරි මුදල):</span>
+                        <span className="font-bold text-slate-300">Change Due:</span>
                         <span className={`font-mono font-black text-sky-400 ${isPricingExpanded ? 'text-base sm:text-lg' : 'text-xs'}`}>
                           Rs {cashDiff.toFixed(2)}
                         </span>
@@ -1268,14 +1307,14 @@ export default function POS({
                         <div className="flex items-center justify-between text-[11px]">
                           <span className="font-black text-amber-400 flex items-center gap-1.5">
                             <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
-                            Partial Payment (අත්තිකාරම්):
+                            Partial Payment:
                           </span>
                           <span className="font-mono font-bold text-emerald-400">
                             Rs {cashVal.toFixed(2)}
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-xs pt-1 border-t border-amber-500/20">
-                          <span className="font-bold text-amber-300">Remaining Balance (ණය මුදල):</span>
+                          <span className="font-bold text-amber-300">Remaining Balance:</span>
                           <span className="font-mono font-black text-rose-400">
                             Rs {Math.abs(cashDiff).toFixed(2)}
                           </span>

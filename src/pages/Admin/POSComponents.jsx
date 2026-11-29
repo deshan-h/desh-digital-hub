@@ -108,7 +108,7 @@ export const POSItemsGrid = React.memo(({ filteredItems, handleAddToCart, favori
           key={`${item.id}-${item.name}`} 
           item={item} 
           addToCart={handleAddToCart} 
-          isFavorite={item.isFavorite === true || item.favorite === true || (favoriteItemIds && favoriteItemIds.includes(item.id))}
+          isFavorite={Array.isArray(favoriteItemIds) && favoriteItemIds.some(id => String(id) === String(item.id))}
           onToggleFavorite={toggleFavorite}
         />
       ))}
