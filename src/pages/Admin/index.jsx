@@ -10,7 +10,6 @@ import {
 } from '../../services/supabaseService';
 import { format } from 'date-fns';
 import { parseTimestamp } from '../../utils/helpers';
-import logo from '../../assets/logo.webp';
 import { notify } from '../../utils/toast';
 
 // Components
@@ -431,7 +430,16 @@ export default function Admin() {
 
   const cartTotal = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
 
-  const handleCheckout = async (posCustomerName = '', discount = 0, isCredit = false, cashGivenAmount = '', currentArrears = 0, currentAdvance = 0, keepChangeAsAdvance = false) => {
+  const handleCheckout = async (
+    posCustomerName = '', 
+    discount = 0, 
+    isCredit = false, 
+    cashGivenAmount = '', 
+    currentArrears = 0, 
+    currentAdvance = 0, 
+    keepChangeAsAdvance = false,
+    discountPercent = null
+  ) => {
     if (cart.length === 0) return;
     setCheckoutLoading(true);
 
@@ -505,10 +513,14 @@ export default function Admin() {
       });
 
       if (saleAmount > 0) {
+        const discountTag = discountPercent !== null && discountPercent !== undefined
+          ? ` [Discount: ${discountPercent}%]` 
+          : (Number(discount) > 0 ? ` [Discount: Rs ${Number(discount).toFixed(2)}]` : '');
+
         await salesService.createSale({
           amount: saleAmount,
           discount: Number(discount),
-          description: description + (amountDeductedFromAdvance > 0 ? ` (Rs ${amountDeductedFromAdvance.toFixed(2)} from Advance)` : '') + (paymentToAdd > 0 && paymentToAdd <= currentArrears ? ` (Incl. Rs ${paymentToAdd.toFixed(2)} Arrears Payment)` : '') + (keepChangeAsAdvance && (actualCash - remainingBill - Math.min(actualCash - remainingBill, currentArrears)) > 0 ? ` (+ Rs ${(actualCash - remainingBill - Math.min(actualCash - remainingBill, currentArrears)).toFixed(2)} Advance Retained)` : '') + (!keepChangeAsAdvance && (currentAdvance - amountDeductedFromAdvance) > 0 ? ` (Refunded Rs ${(currentAdvance - amountDeductedFromAdvance).toFixed(2)} Advance)` : '') + (isCredit ? ` (Partial)` : ''),
+          description: description + discountTag + (amountDeductedFromAdvance > 0 ? ` (Rs ${amountDeductedFromAdvance.toFixed(2)} from Advance)` : '') + (paymentToAdd > 0 && paymentToAdd <= currentArrears ? ` (Incl. Rs ${paymentToAdd.toFixed(2)} Arrears Payment)` : '') + (keepChangeAsAdvance && (actualCash - remainingBill - Math.min(actualCash - remainingBill, currentArrears)) > 0 ? ` (+ Rs ${(actualCash - remainingBill - Math.min(actualCash - remainingBill, currentArrears)).toFixed(2)} Advance Retained)` : '') + (!keepChangeAsAdvance && (currentAdvance - amountDeductedFromAdvance) > 0 ? ` (Refunded Rs ${(currentAdvance - amountDeductedFromAdvance).toFixed(2)} Advance)` : '') + (isCredit ? ` (Partial)` : ''),
           cartItems: cleanCartItems,
           customerName: finalCustomerName,
           customerPhone: whatsappNumber || '',
@@ -629,50 +641,6 @@ export default function Admin() {
 
   return (
     <>
-      {/* Printable Receipt */}
-      <div className="hidden print:block text-black bg-white p-4 font-mono w-[80mm] mx-auto text-sm">
-        <div className="text-center mb-4">
-          <img src={logo} alt="DESH Digital Hub" className="h-16 mx-auto mb-2 grayscale" />
-          <h2 className="font-bold text-xl">DESH Digital Hub</h2>
-          <p className="text-xs">No 123, Main Street, City</p>
-          <p className="text-xs">Tel: 077 123 4567</p>
-        </div>
-
-        <div className="border-t border-b border-black border-dashed py-2 mb-2">
-          <p>Date: {new Date().toLocaleString()}</p>
-          <p>Cashier: {user.email}</p>
-        </div>
-
-        <table className="w-full text-left mb-2 text-xs">
-          <thead>
-            <tr className="border-b border-black">
-              <th className="pb-1">Item</th>
-              <th className="pb-1 text-center">Qty</th>
-              <th className="pb-1 text-right">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {cart.map(item => (
-              <tr key={item.id}>
-                <td className="py-1 pr-1">{item.name}</td>
-                <td className="py-1 text-center">{item.qty}</td>
-                <td className="py-1 text-right">{(item.price * item.qty).toFixed(2)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        <div className="border-t border-black border-dashed pt-2 flex justify-between font-bold text-base">
-          <span>TOTAL</span>
-          <span>Rs {cartTotal.toFixed(2)}</span>
-        </div>
-
-        <div className="text-center mt-6 text-xs">
-          <p>Thank you for your business!</p>
-          <p>System by Antigravity</p>
-        </div>
-      </div>
-
       {/* Main Admin UI */}
       <AdminLayout
         activeTab={activeTab}

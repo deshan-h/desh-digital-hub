@@ -178,7 +178,7 @@ export const CustomerInput = React.memo(({
         <input
           id="pos-customer-name-input"
           type="text"
-          placeholder={isCredit ? "Customer Name (Required)" : "Customer Name (Optional)"}
+          placeholder={isCredit ? "Customer Name (Required for Credit)" : "Customer Name (Required for Bill Print)"}
           value={localVal}
           onChange={(e) => {
             setLocalVal(e.target.value);

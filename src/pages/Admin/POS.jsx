@@ -21,11 +21,13 @@ import {
   Zap,
   CheckCircle2,
   Receipt,
-  Percent
+  Percent,
+  Eye
 } from 'lucide-react';
 import { notify } from '../../utils/toast';
 import { parseTimestamp } from '../../utils/helpers';
-import { generateInvoiceHtml, generateUtilityReceiptHtml } from '../../utils/invoiceTemplate';
+import { generateInvoiceHtml, generateUtilityReceiptHtml, printInvoice } from '../../services/printService';
+import InvoicePreviewModal from '../../components/common/InvoicePreviewModal';
 import { 
   customerService, 
   salesService, 
@@ -124,12 +126,17 @@ export default function POS({
           id: newSale?.id || 'UB' + Date.now().toString().slice(-6),
           timestamp: new Date(),
           customerName: customerName.trim() || 'Utility Customer',
-          amount: 50,
+          customerPhone: whatsappNumber || '',
+          provider: utilityProvider,
+          accountNo: accNo,
+          refNo: refNo,
+          billAmount: billAmt,
+          amount: billAmt,
           description: desc,
           cartItems: [{
             id: 'utility-' + Date.now(),
             name: `${utilityProvider} Bill Payment`,
-            price: 50,
+            price: billAmt,
             qty: 1,
             billAmount: billAmt,
             accountNumber: accNo,
@@ -139,15 +146,8 @@ export default function POS({
           }]
         };
 
-        const printWindow = window.open('', '_blank');
-        const html = generateUtilityReceiptHtml(saleForPrint);
-        printWindow.document.write(html);
-        printWindow.document.close();
-        printWindow.focus();
-        setTimeout(() => {
-          printWindow.print();
-          printWindow.close();
-        }, 250);
+        setPreviewInvoice(saleForPrint);
+        setPreviewOptions({ isUtility: true });
       }
 
       setUtilityAmount('');
@@ -321,38 +321,114 @@ export default function POS({
   const currentCustomerArrears = Math.max(0, customerBalance);
   const currentCustomerAdvance = Math.max(0, -customerBalance);
 
-  // Print Invoice
-  const handlePrint = (customSaleData = null) => {
+  // In-App Invoice Preview Modal state
+  const [previewInvoice, setPreviewInvoice] = useState(null);
+  const [previewOptions, setPreviewOptions] = useState({});
+
+  // Print Invoice (Opens In-App Preview Modal)
+  const handlePrint = (customSaleData = null, options = {}) => {
     if (cart.length === 0 && !customSaleData) {
       notify.error("Cart is empty");
-      return;
+      return false;
     }
+
+    const cName = (customSaleData ? customSaleData.customerName : customerName || '').trim();
+    if (!cName || cName === 'Valued Customer' || cName === 'No Name Provided') {
+      notify.error("Bill එක Print කිරීමට Customer Name එක ඇතුළත් කිරීම අනිවාර්ය වේ!");
+      const input = document.getElementById('pos-customer-name-input');
+      if (input) {
+        input.focus();
+        input.classList.add('ring-2', 'ring-rose-500');
+        setTimeout(() => input.classList.remove('ring-2', 'ring-rose-500'), 2500);
+      }
+      return false;
+    }
+
+    const discAmt = Number(discount || 0);
     const sale = customSaleData || {
       id: Math.random().toString(36).substring(2, 8).toUpperCase(),
       timestamp: new Date(),
-      customerName: customerName || 'Valued Customer',
-      cartItems: cart,
-      amount: Math.max(0, cartTotal - Number(discount || 0)),
-      description: 'POS Sale'
+      customerName: cName,
+      cartItems: [...cart],
+      subtotal: rawSubTotal,
+      discount: discAmt,
+      discountPercent: discountPercent !== null ? Number(discountPercent) : null,
+      amount: finalPayable,
+      description: `POS Sale${discountPercent !== null ? ` [Discount: ${discountPercent}%]` : (discAmt > 0 ? ` [Discount: Rs ${discAmt.toFixed(2)}]` : '')}`
     };
 
-    const printWindow = window.open('', '_blank');
-    const html = generateInvoiceHtml(sale);
-    printWindow.document.write(html);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => {
-      printWindow.print();
-      printWindow.close();
-    }, 250);
+    setPreviewInvoice(sale);
+    setPreviewOptions(options);
+    return true;
   };
 
   // Complete Order
-  const handleCompleteOrder = async () => {
+  const handleCompleteOrder = async (shouldPrint = false) => {
     if (cart.length === 0) {
       notify.error("Please add products or services to the cart first.");
       return;
     }
+
+    const trimmedCustomerName = customerName.trim();
+
+    if (shouldPrint && !trimmedCustomerName) {
+      notify.error("Bill එක Print කිරීමට Customer Name එක ඇතුළත් කිරීම අනිවාර්ය වේ!");
+      const input = document.getElementById('pos-customer-name-input');
+      if (input) {
+        input.focus();
+        input.classList.add('ring-2', 'ring-rose-500');
+        setTimeout(() => input.classList.remove('ring-2', 'ring-rose-500'), 2500);
+      }
+      return;
+    }
+
+    // Capture snapshot for printing before checkout clears the cart
+    const discAmt = Number(discount || 0);
+    const cashValInput = cashGiven === '' ? 0 : Number(cashGiven);
+    const isPartial = cashGiven !== '' && cashValInput > 0 && cashValInput < finalPayable;
+    const isFullCredit = isCredit || (cashGiven !== '' && cashValInput === 0);
+
+    let advancePaid = 0;
+    let balanceDue = 0;
+    let paymentStatus = 'PAID IN FULL';
+    let paymentMethod = 'Cash Paid';
+
+    if (isPartial) {
+      advancePaid = cashValInput;
+      balanceDue = Math.max(0, finalPayable - cashValInput);
+      paymentStatus = 'PARTIAL PAYMENT';
+      paymentMethod = 'Partial Cash / Balance Due';
+    } else if (isFullCredit) {
+      advancePaid = 0;
+      balanceDue = finalPayable;
+      paymentStatus = 'PAYMENT PENDING';
+      paymentMethod = 'Credit Bill';
+    } else {
+      advancePaid = finalPayable;
+      balanceDue = 0;
+      paymentStatus = 'PAID IN FULL';
+      paymentMethod = 'Cash Paid';
+    }
+
+    const saleToPrint = {
+      id: Math.random().toString(36).substring(2, 8).toUpperCase(),
+      timestamp: new Date(),
+      customerName: trimmedCustomerName || 'Valued Customer',
+      customerPhone: whatsappNumber || '',
+      cartItems: cart.map(i => ({ ...i })),
+      subtotal: rawSubTotal,
+      discount: discAmt,
+      discountPercent: discountPercent !== null ? Number(discountPercent) : null,
+      amount: finalPayable,
+      grandTotal: finalPayable,
+      advancePaid: advancePaid,
+      paidAmount: advancePaid,
+      balanceDue: balanceDue,
+      paymentStatus: paymentStatus,
+      paymentMethod: paymentMethod,
+      isCredit: isCredit || isPartial,
+      description: `POS Sale${discountPercent !== null ? ` [Discount: ${discountPercent}%]` : (discAmt > 0 ? ` [Discount: Rs ${discAmt.toFixed(2)}]` : '')}${isPartial ? ` (Partial: Rs ${cashValInput.toFixed(2)}, Due: Rs ${balanceDue.toFixed(2)})` : ''}`
+    };
 
     const success = await handleCheckout(
       customerName, 
@@ -361,11 +437,14 @@ export default function POS({
       cashGiven, 
       includePreviousArrears ? currentCustomerArrears : 0, 
       currentCustomerAdvance, 
-      keepChangeAsAdvance
+      keepChangeAsAdvance,
+      discountPercent
     );
 
     if (success) {
-      // Print removed from POS checkout as requested; printable from Sales History
+      if (shouldPrint) {
+        handlePrint(saleToPrint);
+      }
       setCashGiven('');
       setCustomerName('');
       setDiscount('');
@@ -492,6 +571,7 @@ export default function POS({
   const finalPayable = Math.max(0, rawSubTotal - discountVal) + (includePreviousArrears ? currentCustomerArrears : 0) - currentCustomerAdvance;
   const cashVal = cashGiven === '' ? 0 : Number(cashGiven);
   const cashDiff = cashVal - Math.max(0, finalPayable);
+  const isPartialPayment = cashGiven !== '' && cashVal > 0 && cashVal < finalPayable;
 
   return (
     <div className="w-full h-full flex flex-col space-y-2 overflow-hidden">
@@ -919,7 +999,7 @@ export default function POS({
                       )}
                     </div>
 
-                    {/* Quantity Stepper (Compact) */}
+                    {/* Quantity Stepper (Compact & Direct Input) */}
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
@@ -928,7 +1008,17 @@ export default function POS({
                       >
                         -
                       </button>
-                      <span className="w-5 text-center font-bold text-slate-200 text-xs font-mono">{item.qty}</span>
+                      <input
+                        type="number"
+                        min="1"
+                        value={item.qty ?? 1}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => {
+                          const val = parseInt(e.target.value, 10);
+                          updateCartItem(item.id, 'qty', isNaN(val) || val < 1 ? 1 : val);
+                        }}
+                        className="w-8 text-center bg-slate-950 border border-slate-700/80 rounded px-0.5 py-0.5 text-slate-100 font-mono font-bold text-xs focus:outline-none focus:border-sky-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      />
                       <button
                         type="button"
                         onClick={() => updateCartItem(item.id, 'qty', (Number(item.qty) || 1) + 1)}
@@ -1165,15 +1255,33 @@ export default function POS({
                 </div>
 
                 {cashGiven !== '' && (
-                  <div className={`flex items-center justify-between ${isPricingExpanded ? 'pt-1 text-sm' : 'pt-0.5 text-xs'}`}>
-                    <span className={`font-bold ${isPricingExpanded ? 'text-xs sm:text-sm text-slate-300' : 'text-[11px] text-slate-400'}`}>
-                      {cashDiff >= 0 ? 'Change Due:' : 'Short Amount:'}
-                    </span>
-                    <span className={`font-mono font-black ${
-                      cashDiff >= 0 ? 'text-sky-400' : 'text-rose-400'
-                    } ${isPricingExpanded ? 'text-base sm:text-lg' : 'text-xs'}`}>
-                      Rs {Math.abs(cashDiff).toFixed(2)}
-                    </span>
+                  <div className={`space-y-1 ${isPricingExpanded ? 'pt-1.5' : 'pt-1'}`}>
+                    {cashDiff >= 0 ? (
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-slate-300">Change Due (ඉතිරි මුදල):</span>
+                        <span className={`font-mono font-black text-sky-400 ${isPricingExpanded ? 'text-base sm:text-lg' : 'text-xs'}`}>
+                          Rs {cashDiff.toFixed(2)}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="space-y-1 bg-amber-500/10 border border-amber-500/30 rounded-xl p-2 animate-in fade-in">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-black text-amber-400 flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                            Partial Payment (අත්තිකාරම්):
+                          </span>
+                          <span className="font-mono font-bold text-emerald-400">
+                            Rs {cashVal.toFixed(2)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-xs pt-1 border-t border-amber-500/20">
+                          <span className="font-bold text-amber-300">Remaining Balance (ණය මුදල):</span>
+                          <span className="font-mono font-black text-rose-400">
+                            Rs {Math.abs(cashDiff).toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -1242,22 +1350,50 @@ export default function POS({
               </span>
             </div>
 
-            {/* Primary Action Buttons (In the same single row) */}
-            <div className="grid grid-cols-2 gap-2 pt-0.5">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleCompleteOrder();
-                }}
-                disabled={cart.length === 0 || checkoutLoading}
-                className={`w-full rounded-xl font-black bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-lg shadow-emerald-500/20 disabled:opacity-50 transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.99] text-center ${
-                  isPricingExpanded ? 'py-3 sm:py-3.5 px-3 text-xs sm:text-sm' : 'py-2.5 px-2 text-xs'
-                }`}
-              >
-                <CheckCircle2 className={`stroke-[2.5] shrink-0 ${isPricingExpanded ? 'w-4 h-4' : 'w-3.5 h-3.5'}`} />
-                <span className="truncate">{checkoutLoading ? 'Processing...' : (isCredit ? 'Confirm Bill' : 'Complete Sale')}</span>
-              </button>
+            {/* Primary Action Buttons */}
+            <div className="flex items-center gap-2 pt-0.5">
+              {/* Attached / Split-Button Group: Complete Sale + Bill View */}
+              <div className="flex-1 inline-flex rounded-xl shadow-lg shadow-emerald-500/20 overflow-hidden border border-emerald-400/40 min-w-0">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleCompleteOrder(false);
+                  }}
+                  disabled={cart.length === 0 || checkoutLoading}
+                  className={`flex-1 font-black bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-400 hover:to-teal-400 text-slate-950 disabled:opacity-50 transition-all flex items-center justify-center gap-1.5 cursor-pointer active:brightness-95 text-center min-w-0 ${
+                    isPricingExpanded ? 'py-3 sm:py-3.5 px-2.5 text-xs sm:text-sm' : 'py-2.5 px-2 text-xs'
+                  }`}
+                >
+                  <CheckCircle2 className={`stroke-[2.5] shrink-0 ${isPricingExpanded ? 'w-4 h-4' : 'w-3.5 h-3.5'}`} />
+                  <span className="truncate">
+                    {checkoutLoading 
+                      ? 'Processing...' 
+                      : (isPartialPayment 
+                          ? `Confirm Partial (Rs ${cashVal.toFixed(2)})` 
+                          : (isCredit ? 'Confirm Bill' : 'Complete Sale'))}
+                  </span>
+                </button>
+
+                {/* Subtle Divider */}
+                <div className="w-[1.5px] bg-emerald-950/40 shrink-0" />
+
+                {/* Attached Bill View Button (Eye Icon) */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleCompleteOrder(true);
+                  }}
+                  disabled={cart.length === 0 || checkoutLoading}
+                  title={isPartialPayment ? "Complete Partial Sale & View Bill" : "Complete Sale & View Bill Preview"}
+                  className={`font-black bg-emerald-600 hover:bg-emerald-500 text-slate-950 hover:text-black transition-all flex items-center justify-center cursor-pointer active:brightness-90 shrink-0 px-2.5 sm:px-3 ${
+                    isPricingExpanded ? 'py-3 sm:py-3.5' : 'py-2.5'
+                  }`}
+                >
+                  <Eye className={`stroke-[2.5] shrink-0 ${isPricingExpanded ? 'w-4 h-4' : 'w-3.5 h-3.5'}`} />
+                </button>
+              </div>
 
               <button
                 type="button"
@@ -1266,8 +1402,8 @@ export default function POS({
                   handleDirectSavePending();
                 }}
                 disabled={cart.length === 0 || pendingLoading}
-                className={`w-full rounded-xl font-bold bg-[#090d16] hover:bg-slate-800 text-slate-300 border border-slate-800 transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 text-center ${
-                  isPricingExpanded ? 'py-3 sm:py-3.5 px-3 text-xs sm:text-sm' : 'py-2.5 px-2 text-xs'
+                className={`flex-1 rounded-xl font-bold bg-[#090d16] hover:bg-slate-800 text-slate-300 border border-slate-800 transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 text-center min-w-0 ${
+                  isPricingExpanded ? 'py-3 sm:py-3.5 px-2.5 text-xs sm:text-sm' : 'py-2.5 px-2 text-xs'
                 }`}
               >
                 <Save className={`shrink-0 ${isPricingExpanded ? 'w-4 h-4' : 'w-3.5 h-3.5'}`} />
@@ -1282,6 +1418,13 @@ export default function POS({
       </div>
 
       {/* Modals */}
+      <InvoicePreviewModal
+        isOpen={!!previewInvoice}
+        onClose={() => setPreviewInvoice(null)}
+        invoiceData={previewInvoice}
+        options={previewOptions}
+      />
+
       <DeleteConfirmModal
         isOpen={!!pendingToDelete}
         onClose={() => setPendingToDelete(null)}

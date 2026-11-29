@@ -31,7 +31,8 @@ import {
   TrendingUp,
   Receipt
 } from 'lucide-react';
-import { generateInvoiceHtml, generateUtilityReceiptHtml } from '../../utils/invoiceTemplate';
+import { printInvoice, generateInvoiceHtml, generateUtilityReceiptHtml } from '../../services/printService';
+import InvoicePreviewModal from '../../components/common/InvoicePreviewModal';
 import { notify } from '../../utils/toast';
 import { customerService, salesService } from '../../services/supabaseService';
 import { supabase } from '../../config/supabase';
@@ -252,21 +253,23 @@ export default function History({
     }
   };
 
-  // Print Invoice / Utility Receipt
+  // In-App Invoice Preview Modal state
+  const [previewInvoice, setPreviewInvoice] = useState(null);
+  const [previewOptions, setPreviewOptions] = useState({});
+
+  // Print Invoice / Utility Receipt (Opens In-App Preview Modal)
   const handlePrint = (sale) => {
     const isUtility = sale.isUtility || 
       (sale.cartItems && sale.cartItems.some(i => i.isUtility)) || 
       (sale.description && sale.description.startsWith('Utility Bill'));
 
-    const printWindow = window.open('', '_blank');
-    const html = isUtility ? generateUtilityReceiptHtml(sale) : generateInvoiceHtml(sale);
-    printWindow.document.write(html);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => {
-      printWindow.print();
-      printWindow.close();
-    }, 250);
+    if (!isUtility && (!sale.customerName || sale.customerName.trim() === '' || sale.customerName === 'No Name Provided' || sale.customerName === 'Valued Customer')) {
+      notify.error("Bill එක Print කිරීමට Customer Name එකක් තිබිය යුතුය. කරුණාකර Customer Name එක update කරන්න.");
+      return;
+    }
+
+    setPreviewInvoice(sale);
+    setPreviewOptions({ isUtility });
   };
 
   const getSaleIncome = (sale) => {
@@ -1120,6 +1123,14 @@ export default function History({
           </div>
         </div>
       )}
+
+      {/* In-App Invoice Preview Modal */}
+      <InvoicePreviewModal
+        isOpen={!!previewInvoice}
+        onClose={() => setPreviewInvoice(null)}
+        invoiceData={previewInvoice}
+        options={previewOptions}
+      />
 
     </div>
   );

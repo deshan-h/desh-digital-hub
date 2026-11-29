@@ -37,7 +37,8 @@ import logo from '../../assets/logo.webp';
 import { notify } from '../../utils/toast';
 import DeleteConfirmModal from '../../components/DeleteConfirmModal';
 import { RepairJobModal, RepairBillModal } from './RepairsComponents';
-import { generateRepairInvoiceHtml } from '../../utils/invoiceTemplate';
+import { printInvoice, generateRepairInvoiceHtml } from '../../services/printService';
+import InvoicePreviewModal from '../../components/common/InvoicePreviewModal';
 
 export default function Repairs({ user, fetchSales, isAdmin: propIsAdmin }) {
   const isAdmin = propIsAdmin ?? (user?.email === 'admin@desh.lk' || user?.email?.toLowerCase().includes('admin'));
@@ -351,32 +352,18 @@ export default function Repairs({ user, fetchSales, isAdmin: propIsAdmin }) {
     }
   };
 
+  // In-App Invoice Preview Modal state
+  const [previewInvoice, setPreviewInvoice] = useState(null);
+  const [previewOptions, setPreviewOptions] = useState({});
+
   const printEstimate = (jobData) => {
-    const html = generateRepairInvoiceHtml(jobData, true);
-    const printWindow = window.open('', '_blank');
-    printWindow.document.write(html);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => {
-      printWindow.print();
-      printWindow.close();
-    }, 250);
+    setPreviewInvoice(jobData);
+    setPreviewOptions({ isRepair: true, isEstimate: true });
   };
 
-
-
-
-
   const printFinalBill = (job) => {
-    const html = generateRepairInvoiceHtml(job, false);
-    const printWindow = window.open('', '_blank');
-    printWindow.document.write(html);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => {
-      printWindow.print();
-      printWindow.close();
-    }, 250);
+    setPreviewInvoice(job);
+    setPreviewOptions({ isRepair: true, isEstimate: false });
   };
 
   const handleQuickStatusChange = async (job, newStatus) => {
@@ -995,6 +982,14 @@ export default function Repairs({ user, fetchSales, isAdmin: propIsAdmin }) {
         onConfirm={confirmDeleteJob}
         title="Delete Job?"
         message="Are you sure you want to delete this repair job? This action cannot be undone."
+      />
+
+      {/* In-App Invoice Preview Modal */}
+      <InvoicePreviewModal
+        isOpen={!!previewInvoice}
+        onClose={() => setPreviewInvoice(null)}
+        invoiceData={previewInvoice}
+        options={previewOptions}
       />
     </div>
   );
