@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import WhatsAppIcon from './WhatsAppIcon';
+import { APP_VERSION } from '../../config/version';
 import { 
   Phone, 
   MapPin, 
@@ -183,7 +184,13 @@ export default function Footer() {
 
         {/* Bottom Copyright & Developed By Strip */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 font-medium">
-          <p>© {new Date().getFullYear()} DESH Digital Hub. All Rights Reserved.</p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <p>© {new Date().getFullYear()} DESH Digital Hub. All Rights Reserved.</p>
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-mono bg-sky-500/10 text-sky-400 border border-sky-500/20">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              v{APP_VERSION}
+            </span>
+          </div>
           <div className="flex items-center gap-2">
             <span className="text-slate-400">Developed by</span>
             <span className="font-bold text-sky-400 hover:text-sky-300 transition-colors">DESH</span>

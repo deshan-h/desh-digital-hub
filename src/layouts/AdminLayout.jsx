@@ -35,6 +35,7 @@ import {
 import CalculatorDropdown from '../components/common/CalculatorDropdown';
 import { pendingOrderService } from '../services/supabaseService';
 import { notify } from '../utils/toast';
+import { APP_SYSTEM_NAME, APP_VERSION } from '../config/version';
 
 export default function AdminLayout({
   children,
@@ -439,12 +440,12 @@ export default function AdminLayout({
           <div className="p-3 border-t border-white/5">
             {isSidebarOpen ? (
               <div className="text-[11px] text-white/60 font-mono flex items-center justify-between px-1">
-                <span>DESH Hub v1.25.1</span>
+                <span>{APP_SYSTEM_NAME}</span>
                 <span className="w-2 h-2 rounded-full bg-emerald-400" title="System Online"></span>
               </div>
             ) : (
               <div className="flex flex-col items-center gap-1.5 text-white/60">
-                <span className="text-[9px] font-mono font-medium">1.25</span>
+                <span className="text-[9px] font-mono font-medium">v{APP_VERSION}</span>
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" title="System Online"></span>
               </div>
             )}
