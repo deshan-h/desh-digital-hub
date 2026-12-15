@@ -33,6 +33,23 @@ const Inquiries = lazy(() => import('./Inquiries'));
 
 
 
+const safeCacheSet = (key, value) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (err) {
+    console.warn(`Cache skipped for ${key}:`, err?.message);
+  }
+};
+
+const safeCacheGet = (key, fallback) => {
+  try {
+    const saved = localStorage.getItem(key);
+    return saved ? JSON.parse(saved) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
 export default function Admin() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -67,10 +84,7 @@ export default function Admin() {
       // Ignore sessionStorage errors
     }
   }, []);
-  const [salesHistory, setSalesHistory] = useState(() => {
-    const saved = localStorage.getItem('salesHistory');
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [salesHistory, setSalesHistory] = useState(() => safeCacheGet('salesHistory', []));
 
   const todaySalesList = useMemo(() => {
     const todayStr = new Date().toDateString();
@@ -80,27 +94,12 @@ export default function Admin() {
   const todaySalesSum = useMemo(() => {
     return todaySalesList.reduce((sum, s) => sum + Number(s.amount || 0), 0);
   }, [todaySalesList]);
-  const [customersList, setCustomersList] = useState(() => {
-    const saved = localStorage.getItem('customersList');
-    return saved ? JSON.parse(saved) : [];
-  });
-  const [posCategories, setPosCategories] = useState(() => {
-    const saved = localStorage.getItem('posCategories');
-    return saved ? JSON.parse(saved) : [];
-  });
-  const [chartData, setChartData] = useState(() => {
-    const saved = localStorage.getItem('chartData');
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [customersList, setCustomersList] = useState(() => safeCacheGet('customersList', []));
+  const [posCategories, setPosCategories] = useState(() => safeCacheGet('posCategories', []));
+  const [chartData, setChartData] = useState(() => safeCacheGet('chartData', []));
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [totalPendingDues, setTotalPendingDues] = useState(() => {
-    const saved = localStorage.getItem('totalPendingDues');
-    return saved ? JSON.parse(saved) : 0;
-  });
-  const [customerDuesList, setCustomerDuesList] = useState(() => {
-    const saved = localStorage.getItem('customerDuesList');
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [totalPendingDues, setTotalPendingDues] = useState(() => safeCacheGet('totalPendingDues', 0));
+  const [customerDuesList, setCustomerDuesList] = useState(() => safeCacheGet('customerDuesList', []));
 
   // POS State
   const [cart, setCart] = useState([]);
@@ -261,7 +260,8 @@ export default function Admin() {
       });
 
       setSalesHistory(sales);
-      localStorage.setItem('salesHistory', JSON.stringify(sales));
+      // Cache only recent 250 records in localStorage to avoid exceeding quota and blocking UI
+      safeCacheSet('salesHistory', sales.slice(0, 250));
 
       // Format chart data for recharts
       const formattedChartData = Object.keys(aggregatedData).map(date => ({
@@ -270,7 +270,7 @@ export default function Admin() {
       })).reverse(); // Oldest to newest for the chart
 
       setChartData(formattedChartData);
-      localStorage.setItem('chartData', JSON.stringify(formattedChartData));
+      safeCacheSet('chartData', formattedChartData.slice(-60));
     } catch (error) {
       console.error("Error fetching sales: ", error);
     }
@@ -306,7 +306,7 @@ export default function Admin() {
       });
 
       setPosCategories(data);
-      localStorage.setItem('posCategories', JSON.stringify(data));
+      safeCacheSet('posCategories', data);
     } catch (error) {
       console.error("Error fetching categories:", error);
     }
@@ -335,9 +335,9 @@ export default function Admin() {
       });
       
       setTotalPendingDues(total);
-      localStorage.setItem('totalPendingDues', JSON.stringify(total));
+      safeCacheSet('totalPendingDues', total);
       setCustomerDuesList(duesList);
-      localStorage.setItem('customerDuesList', JSON.stringify(duesList));
+      safeCacheSet('customerDuesList', duesList.slice(0, 250));
     } catch (error) {
       console.error("Error fetching customer dues:", error);
     }
@@ -347,7 +347,7 @@ export default function Admin() {
     try {
       const data = await customerService.getCustomers();
       setCustomersList(data);
-      localStorage.setItem('customersList', JSON.stringify(data));
+      safeCacheSet('customersList', data);
     } catch (error) {
       console.error("Error fetching customers list:", error);
     }

@@ -1,7 +1,5 @@
-import React from 'react';
-import { motion } from 'framer-motion';
 import { ResponsiveContainer, AreaChart, Area, BarChart, Bar, Cell, XAxis, YAxis, Tooltip } from 'recharts';
-import { Globe, Users, UserPlus, Phone, MapPin, ArrowRight, Sparkles } from 'lucide-react';
+import { Globe, Users, UserPlus, ArrowRight, Sparkles, Trophy, Calendar } from 'lucide-react';
 
 /**
  * Custom dark tooltip for multi-series category bar charts
@@ -46,16 +44,22 @@ export const CustomTooltip = ({ active, payload, label }) => {
           )}
         </p>
         <div className="space-y-1">
-          {payload.map((entry, index) => (
-            <div key={index} className="flex justify-between items-center gap-4 text-xs font-mono">
-              <span className="text-slate-400 font-medium">{entry.name}:</span>
-              <span className="font-black" style={{ color: entry.color }}>
-                {entry.name?.includes('Order') || entry.name?.includes('Count') || entry.name?.includes('Bill') 
-                  ? entry.value 
-                  : `Rs ${Number(entry.value || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}`}
-              </span>
-            </div>
-          ))}
+          {payload.map((entry, index) => {
+            const isCount = entry.name?.includes('Order') || entry.name?.includes('Count') || entry.name?.includes('Bill');
+            const numVal = Number(entry.value || 0);
+            const displayColor = entry.name === 'Net Profit' && numVal < 0 ? '#fb7185' : entry.color;
+            const formattedVal = isCount
+              ? entry.value
+              : `${numVal < 0 ? '-' : ''}Rs ${Math.abs(numVal).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+            return (
+              <div key={index} className="flex justify-between items-center gap-4 text-xs font-mono">
+                <span className="text-slate-400 font-medium">{entry.name}:</span>
+                <span className="font-black" style={{ color: displayColor }}>
+                  {formattedVal}
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
     );
@@ -76,11 +80,7 @@ export function PublicVisitsWidget({
   peakVisitsDay = { displayDate: '-', visits: 0 }
 }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true }}
-      transition={{ duration: 0.3 }}
+    <div
       className="bg-[#071326] border border-slate-800/80 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col hover:border-slate-700/80 transition-all mb-4"
     >
       {/* Header */}
@@ -268,7 +268,7 @@ export function PublicVisitsWidget({
           Auto-tracked per unique browser session
         </span>
       </div>
-    </motion.div>
+    </div>
   );
 }
 
@@ -277,8 +277,6 @@ export function PublicVisitsWidget({
  */
 export function DailyNewCustomersWidget({
   dailyCustomersData = [],
-  customersTimeFilter = '14',
-  setCustomersTimeFilter,
   todayNewCount = 0,
   totalNewInPeriod = 0,
   avgNewPerDay = 0,
@@ -287,105 +285,64 @@ export function DailyNewCustomersWidget({
   setActiveTab
 }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true }}
-      transition={{ duration: 0.3 }}
-      className="bg-[#071326] border border-slate-800/80 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col hover:border-slate-700/80 transition-all mb-4"
+    <div
+      className="bg-[#071326] border border-slate-800/80 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col justify-between hover:border-slate-700/80 transition-all h-full"
     >
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-3 border-b border-slate-800/80 pb-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-500/20 to-cyan-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shrink-0 shadow-inner">
-            <UserPlus className="w-5 h-5" />
+      <div className="flex items-center justify-between gap-2 mb-2.5 border-b border-slate-800/80 pb-2.5">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-500/20 to-cyan-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shrink-0 shadow-inner">
+            <UserPlus className="w-4 h-4" />
           </div>
-          <div>
-            <h3 className="text-xs sm:text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
-              <span>Daily New Customers Acquisition</span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 font-bold flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse"></span>
-                CRM Growth
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-xs sm:text-sm font-black text-white uppercase tracking-wider truncate">
+                Daily New Customers
+              </h3>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 font-bold flex items-center gap-1">
+                <Calendar className="w-3 h-3" />
+                This Month
               </span>
-            </h3>
-            <p className="text-[11px] text-slate-400">
-              New customer registrations & onboarding trends (Hover bar to view names)
+            </div>
+            <p className="text-[10px] text-slate-400 truncate">
+              Monthly customer registrations (Hover bar for names)
             </p>
           </div>
         </div>
 
-        {/* Timeframe Selector & Quick Stats */}
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto justify-between sm:justify-end">
-          {/* Range Toggle */}
-          <div className="flex bg-slate-950 p-0.5 rounded-xl border border-slate-800">
-            {[
-              { key: 'month', label: 'This Month' },
-              { key: '7', label: '7 Days' },
-              { key: '14', label: '14 Days' },
-              { key: '30', label: '30 Days' },
-            ].map(tab => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setCustomersTimeFilter(tab.key)}
-                className={`px-2.5 py-1 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
-                  customersTimeFilter === tab.key
-                    ? 'bg-indigo-600 text-white font-black shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Quick Summary Pill */}
-          <div className="flex items-center gap-2 bg-slate-950/80 px-3 py-1.5 rounded-xl border border-slate-800 text-[10px] font-mono">
-            <span className="text-slate-400">Today:</span>
-            <span className="font-black text-emerald-400 text-xs">+{todayNewCount} New</span>
-          </div>
+        <div className="flex items-center gap-1.5 bg-slate-950/80 px-2.5 py-1 rounded-xl border border-slate-800 text-[10px] font-mono shrink-0">
+          <span className="font-black text-emerald-400">+{todayNewCount}</span>
+          <span className="text-slate-400">Today</span>
         </div>
       </div>
 
-      {/* Key Metric Cards Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3 text-xs font-mono">
-        <div className="bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/70 flex flex-col justify-between">
-          <span className="text-[10px] text-slate-400 uppercase font-sans font-bold">New Today</span>
-          <div className="flex items-baseline gap-1.5 mt-1">
-            <span className="text-base sm:text-lg font-black text-emerald-400">+{todayNewCount}</span>
-            <span className="text-[9px] text-slate-500">customers</span>
-          </div>
+      {/* Compact Key Metric Cards Strip */}
+      <div className="grid grid-cols-4 gap-1.5 mb-2.5 text-[10px] font-mono">
+        <div className="bg-slate-950/60 p-2 rounded-xl border border-slate-800/70">
+          <span className="text-[9px] text-slate-400 uppercase font-sans font-bold block truncate">Today</span>
+          <span className="text-sm font-black text-emerald-400">+{todayNewCount}</span>
         </div>
 
-        <div className="bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/70 flex flex-col justify-between">
-          <span className="text-[10px] text-slate-400 uppercase font-sans font-bold">Total in Period</span>
-          <div className="flex items-baseline gap-1.5 mt-1">
-            <span className="text-base sm:text-lg font-black text-indigo-400">{totalNewInPeriod.toLocaleString()}</span>
-            <span className="text-[9px] text-slate-500">acquired</span>
-          </div>
+        <div className="bg-slate-950/60 p-2 rounded-xl border border-slate-800/70">
+          <span className="text-[9px] text-slate-400 uppercase font-sans font-bold block truncate">Period</span>
+          <span className="text-sm font-black text-indigo-400">{totalNewInPeriod.toLocaleString()}</span>
         </div>
 
-        <div className="bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/70 flex flex-col justify-between">
-          <span className="text-[10px] text-slate-400 uppercase font-sans font-bold">Daily Average</span>
-          <div className="flex items-baseline gap-1.5 mt-1">
-            <span className="text-base sm:text-lg font-black text-cyan-300">{avgNewPerDay}</span>
-            <span className="text-[9px] text-slate-500">/ day</span>
-          </div>
+        <div className="bg-slate-950/60 p-2 rounded-xl border border-slate-800/70">
+          <span className="text-[9px] text-slate-400 uppercase font-sans font-bold block truncate">Avg/Day</span>
+          <span className="text-sm font-black text-cyan-300">{avgNewPerDay}</span>
         </div>
 
-        <div className="bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/70 flex flex-col justify-between">
-          <span className="text-[10px] text-slate-400 uppercase font-sans font-bold">Peak Signup Day</span>
-          <div className="flex items-baseline gap-1.5 mt-1">
-            <span className="text-base sm:text-lg font-black text-amber-400">{peakNewDay.count}</span>
-            <span className="text-[9px] text-slate-400">({peakNewDay.displayDate})</span>
-          </div>
+        <div className="bg-slate-950/60 p-2 rounded-xl border border-slate-800/70">
+          <span className="text-[9px] text-slate-400 uppercase font-sans font-bold block truncate">Peak</span>
+          <span className="text-sm font-black text-amber-400">{peakNewDay.count}</span>
         </div>
       </div>
 
-      {/* Bar Chart Container */}
-      <div className="h-[250px] sm:h-[280px] w-full mt-1">
+      {/* Compact Bar Chart Container */}
+      <div className="h-[150px] w-full flex-1 min-h-[145px]">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={dailyCustomersData} margin={{ top: 15, right: 15, left: -20, bottom: 0 }}>
+          <BarChart data={dailyCustomersData} margin={{ top: 8, right: 6, left: -26, bottom: 0 }}>
             <defs>
               <linearGradient id="customerBarGrad" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#818cf8" stopOpacity={0.95} />
@@ -399,14 +356,14 @@ export function DailyNewCustomersWidget({
             <XAxis 
               dataKey="displayDate" 
               stroke="#64748b" 
-              fontSize={10} 
-              tickMargin={8}
+              fontSize={9} 
+              tickMargin={6}
               axisLine={false} 
               tickLine={false} 
             />
             <YAxis 
               stroke="#64748b" 
-              fontSize={10} 
+              fontSize={9} 
               axisLine={false} 
               tickLine={false}
               allowDecimals={false}
@@ -418,8 +375,8 @@ export function DailyNewCustomersWidget({
                 if (active && payload && payload.length) {
                   const d = payload[0].payload;
                   return (
-                    <div className="bg-[#0b182f]/98 backdrop-blur-md border border-indigo-500/40 p-3.5 rounded-2xl shadow-2xl min-w-[240px] max-w-[320px] z-50">
-                      <div className="flex items-center justify-between gap-3 border-b border-slate-700/80 pb-2 mb-2.5">
+                    <div className="bg-[#0b182f]/98 backdrop-blur-md border border-indigo-500/40 p-3 rounded-2xl shadow-2xl min-w-[220px] max-w-[300px] z-50">
+                      <div className="flex items-center justify-between gap-3 border-b border-slate-700/80 pb-2 mb-2">
                         <div>
                           <span className="text-xs font-bold text-slate-200 block">{d.fullDate || label}</span>
                           <span className="text-[10px] text-slate-400 font-mono">({d.dayName})</span>
@@ -439,11 +396,11 @@ export function DailyNewCustomersWidget({
                             <Users className="w-3.5 h-3.5 text-indigo-400" />
                             <span>Registered Customer Names:</span>
                           </p>
-                          <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1 no-scrollbar">
+                          <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1 no-scrollbar">
                             {d.customers.map((cust, idx) => (
-                              <div key={idx} className="flex items-center justify-between gap-2 bg-slate-950/80 p-2 rounded-xl border border-slate-800 text-xs hover:border-indigo-500/30 transition-all">
+                              <div key={idx} className="flex items-center justify-between gap-2 bg-slate-950/80 p-1.5 rounded-xl border border-slate-800 text-xs hover:border-indigo-500/30 transition-all">
                                 <div className="min-w-0">
-                                  <p className="font-bold text-white truncate text-xs flex items-center gap-1.5">
+                                  <p className="font-bold text-white truncate text-[11px] flex items-center gap-1.5">
                                     <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 shrink-0"></span>
                                     <span>{cust.name}</span>
                                   </p>
@@ -454,7 +411,7 @@ export function DailyNewCustomersWidget({
                                   )}
                                 </div>
                                 {cust.phone && (
-                                  <span className="text-[10px] text-indigo-300 font-mono bg-indigo-500/10 px-2 py-0.5 rounded-md border border-indigo-500/20 shrink-0">
+                                  <span className="text-[10px] text-indigo-300 font-mono bg-indigo-500/10 px-1.5 py-0.5 rounded-md border border-indigo-500/20 shrink-0">
                                     {cust.phone}
                                   </span>
                                 )}
@@ -476,8 +433,8 @@ export function DailyNewCustomersWidget({
             <Bar 
               dataKey="count" 
               name="New Customers" 
-              radius={[6, 6, 0, 0]}
-              maxBarSize={40}
+              radius={[5, 5, 0, 0]}
+              maxBarSize={28}
             >
               {dailyCustomersData.map((entry, index) => (
                 <Cell 
@@ -490,23 +447,21 @@ export function DailyNewCustomersWidget({
         </ResponsiveContainer>
       </div>
 
-      {/* Footer Strip: Recent Joined Customers & Quick Navigation */}
-      <div className="mt-3 pt-3 border-t border-slate-800/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-            <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-            Recent Additions:
-          </span>
+      {/* Compact Footer Strip: Recent Joined Customers & Directory Link */}
+      <div className="mt-2.5 pt-2.5 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[10px]">
+        <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
+          <Sparkles className="w-3 h-3 text-indigo-400 shrink-0" />
           {recentNewCustomers.length === 0 ? (
-            <span className="text-[11px] text-slate-500">None in selected period</span>
+            <span className="text-slate-500 truncate">No recent signups</span>
           ) : (
-            recentNewCustomers.slice(0, 4).map((c, i) => (
-              <span key={i} className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-800 text-[11px] text-slate-300 font-semibold">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                <span>{c.name}</span>
-                <span className="text-[9px] text-slate-500 font-mono">({c.displayDate})</span>
-              </span>
-            ))
+            <div className="flex items-center gap-1 truncate">
+              {recentNewCustomers.slice(0, 2).map((c, i) => (
+                <span key={i} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-950 border border-slate-800 text-[10px] text-slate-300 font-semibold truncate max-w-[110px]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
+                  <span className="truncate">{c.name}</span>
+                </span>
+              ))}
+            </div>
           )}
         </div>
 
@@ -514,13 +469,170 @@ export function DailyNewCustomersWidget({
           <button
             type="button"
             onClick={() => setActiveTab('customers')}
-            className="text-[11px] text-indigo-400 hover:text-indigo-300 font-bold flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+            className="text-[10px] text-indigo-400 hover:text-indigo-300 font-bold flex items-center gap-1 transition-colors cursor-pointer shrink-0"
           >
-            <span>View Full Customer Directory</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <span>Directory</span>
+            <ArrowRight className="w-3 h-3" />
           </button>
         )}
       </div>
-    </motion.div>
+    </div>
+  );
+}
+
+/**
+ * Best Day of Week Ranking List Widget (Default 3-Month Window)
+ */
+export function BestDayOfWeekWidget({
+  weekdayData = [],
+  bestDay = null,
+  quietestDay = null,
+  totalWindowSales = 0,
+  totalWindowBills = 0,
+  bestDayPeriod = '3m',
+  setBestDayPeriod,
+  bestDayMetric = 'sales',
+  setBestDayMetric
+}) {
+  return (
+    <div
+      className="bg-[#071326] border border-slate-800/80 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col justify-between hover:border-slate-700/80 transition-all h-full"
+    >
+      {/* Header */}
+      <div className="flex flex-col gap-2 mb-3 border-b border-slate-800/80 pb-2.5">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500/20 to-emerald-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0 shadow-inner">
+              <Trophy className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-xs sm:text-sm font-black text-white uppercase tracking-wider flex items-center gap-2 flex-wrap">
+                <span>Best Day of the Week</span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/25 font-bold flex items-center gap-1">
+                  <Calendar className="w-3 h-3" />
+                  {bestDayPeriod === '3m' ? '3M' : bestDayPeriod === '6m' ? '6M' : 'All'}
+                </span>
+              </h3>
+              <p className="text-[10px] text-slate-400 truncate">
+                {totalWindowBills.toLocaleString()} bills • Rs {totalWindowSales.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+              </p>
+            </div>
+          </div>
+
+          {/* Best Day Winner Callout */}
+          {bestDay && bestDay.sales > 0 && (
+            <div className="flex items-center gap-1.5 bg-gradient-to-r from-amber-500/15 to-emerald-500/15 px-2.5 py-1 rounded-xl border border-amber-500/35 text-[10px] font-mono shadow-sm shrink-0">
+              <span className="text-amber-300 font-black">🏆 {bestDay.fullDay}</span>
+              <span className="text-emerald-300 font-black">({bestDay.share}%)</span>
+            </div>
+          )}
+        </div>
+
+        {/* Compact Metric & Period Controls */}
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex bg-slate-950 p-0.5 rounded-xl border border-slate-800">
+            {[
+              { key: 'sales', label: 'Total Rs' },
+              { key: 'avg', label: 'Avg/Day' },
+              { key: 'bills', label: 'Bills' }
+            ].map((m) => (
+              <button
+                key={m.key}
+                type="button"
+                onClick={() => setBestDayMetric && setBestDayMetric(m.key)}
+                className={`px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
+                  bestDayMetric === m.key
+                    ? 'bg-emerald-500 text-slate-950 font-black shadow-sm'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex bg-slate-950 p-0.5 rounded-xl border border-slate-800">
+            {[
+              { key: '3m', label: '3 Months' },
+              { key: '6m', label: '6 Months' },
+              { key: 'all', label: 'All' }
+            ].map((p) => (
+              <button
+                key={p.key}
+                type="button"
+                onClick={() => setBestDayPeriod && setBestDayPeriod(p.key)}
+                className={`px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
+                  bestDayPeriod === p.key
+                    ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* 7-Day Ranking List (No Bar Chart) */}
+      <div className="flex-1 flex flex-col justify-between gap-1.5">
+        {weekdayData.map((d) => (
+          <div
+            key={d.day}
+            className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs transition-all ${
+              d.isBest
+                ? 'bg-gradient-to-r from-amber-500/15 via-emerald-500/10 to-slate-950/60 border-amber-500/45 shadow-md'
+                : d.rank === 2
+                  ? 'bg-sky-500/5 border-sky-500/25'
+                  : 'bg-slate-950/60 border-slate-800/70'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className={`w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-mono font-black shrink-0 ${
+                d.isBest
+                  ? 'bg-amber-500 text-slate-950'
+                  : d.rank === 2
+                    ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
+                    : 'bg-slate-800 text-slate-400'
+              }`}>
+                {d.isBest ? '★' : `#${d.rank}`}
+              </span>
+              <span className={`font-bold truncate ${d.isBest ? 'text-amber-300' : 'text-slate-200'}`}>
+                {d.fullDay}
+              </span>
+              {d.isBest && (
+                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0">
+                  Best
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2.5 font-mono shrink-0">
+              <span className="text-[10px] text-slate-400 hidden sm:inline">
+                {d.bills} bills • Avg Rs {d.avgSales.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+              </span>
+              <span className={`font-black text-[11px] ${d.isBest ? 'text-emerald-300' : 'text-sky-400'}`}>
+                Rs {d.sales.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+              </span>
+              <span className="text-[10px] text-slate-500 w-8 text-right">
+                {d.share}%
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Footer Peak vs Quietest */}
+      {quietestDay && bestDay && bestDay.sales > 0 && (
+        <div className="mt-2.5 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] font-mono text-slate-400">
+          <span>
+            Peak: <strong className="text-amber-300">{bestDay.fullDay}</strong> ({bestDay.bills} bills)
+          </span>
+          <span>
+            Lowest: <strong className="text-slate-300">{quietestDay.fullDay}</strong> (Rs {quietestDay.sales.toLocaleString('en-US', { maximumFractionDigits: 0 })})
+          </span>
+        </div>
+      )}
+    </div>
   );
 }

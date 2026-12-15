@@ -1,7 +1,5 @@
-import React, { useRef, useMemo, useState } from 'react';
-import { Printer, Download, X, Eye, FileText, CheckCircle2, Loader2 } from 'lucide-react';
-import jsPDF from 'jspdf';
-import { toPng } from 'html-to-image';
+import { useRef, useMemo, useState } from 'react';
+import { Printer, Download, X, Eye, FileText, Loader2 } from 'lucide-react';
 import { generateA4InvoiceHtml, normalizeToInvoiceData, getInvoiceFilename } from '../../services/printService';
 import { APP_SYSTEM_NAME } from '../../config/version';
 
@@ -62,6 +60,10 @@ export default function InvoicePreviewModal({
       const iframeDoc = iframeRef.current.contentDocument;
       const sheet = iframeDoc?.querySelector('.a4-sheet') || iframeDoc?.body;
       if (sheet) {
+        const [{ default: jsPDF }, { toPng }] = await Promise.all([
+          import('jspdf'),
+          import('html-to-image')
+        ]);
         const imgData = await toPng(sheet, {
           backgroundColor: '#ffffff',
           pixelRatio: 2,

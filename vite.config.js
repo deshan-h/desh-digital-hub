@@ -42,6 +42,7 @@ export default defineConfig({
       workbox: {
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 MB
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp}'],
+        globIgnores: ['**/images/**'],
         runtimeCaching: [
           {
             urlPattern: ({ request }) => request.destination === 'image',
@@ -61,6 +62,41 @@ export default defineConfig({
       }
     })
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-react',
+              test: /[\\/]node_modules[\\/](react|react-dom|react-router-dom|scheduler)[\\/]/,
+              priority: 30
+            },
+            {
+              name: 'vendor-supabase',
+              test: /[\\/]node_modules[\\/]@supabase[\\/]/,
+              priority: 25
+            },
+            {
+              name: 'vendor-charts',
+              test: /[\\/]node_modules[\\/](recharts|d3-.*|victory-vendor)[\\/]/,
+              priority: 20
+            },
+            {
+              name: 'vendor-motion',
+              test: /[\\/]node_modules[\\/]framer-motion[\\/]/,
+              priority: 20
+            },
+            {
+              name: 'vendor-icons',
+              test: /[\\/]node_modules[\\/](lucide-react|react-icons)[\\/]/,
+              priority: 15
+            }
+          ]
+        }
+      }
+    }
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

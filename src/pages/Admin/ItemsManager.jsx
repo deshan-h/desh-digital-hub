@@ -30,8 +30,6 @@ import {
   RotateCcw
 } from 'lucide-react';
 
-import jsPDF from 'jspdf';
-import { toPng } from 'html-to-image';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { 
   FcPackage, 
@@ -61,49 +59,49 @@ const AVAILABLE_ICONS = Object.keys(ICON_MAP);
 
 const INITIAL_CATEGORIES = [
   { category: 'Printing & Scanning', icon: 'Printer', color: 'text-blue-400', items: [
-    { id: 'ps-1', name: 'Printout / Photocopy [B/W]', price: 10, cost: 3, qty: 100 },
-    { id: 'ps-2', name: 'Printout / Photocopy [Color]', price: 20, cost: 7, qty: 100 },
-    { id: 'ps-3', name: 'Scan', price: 20, cost: 0, qty: 0 },
-    { id: 'ps-4', name: 'Budget Print', price: 5, cost: 2, qty: 100 },
+    { id: 'ps-1', name: 'Printout / Photocopy [B/W]', price: 10, qty: 100 },
+    { id: 'ps-2', name: 'Printout / Photocopy [Color]', price: 20, qty: 100 },
+    { id: 'ps-3', name: 'Scan', price: 20, qty: 0 },
+    { id: 'ps-4', name: 'Budget Print', price: 5, qty: 100 },
   ]},
   { category: 'Document Laminating', icon: 'Layers', color: 'text-emerald-400', items: [
-    { id: 'lb-1', name: 'Laminating [NIC Size]', price: 50, cost: 15, qty: 50 },
-    { id: 'lb-2', name: 'Laminating [A4]', price: 150, cost: 40, qty: 50 },
-    { id: 'lb-3', name: 'Laminating [Legal]', price: 200, cost: 50, qty: 30 },
-    { id: 'lb-4', name: 'Laminating [A3]', price: 250, cost: 70, qty: 20 },
+    { id: 'lb-1', name: 'Laminating [NIC Size]', price: 50, qty: 50 },
+    { id: 'lb-2', name: 'Laminating [A4]', price: 150, qty: 50 },
+    { id: 'lb-3', name: 'Laminating [Legal]', price: 200, qty: 30 },
+    { id: 'lb-4', name: 'Laminating [A3]', price: 250, qty: 20 },
   ]},
   { category: 'Book Binding', icon: 'FileText', color: 'text-orange-400', items: [
-    { id: 'bb-1', name: 'Book Binding [pgs > 20]', price: 200, cost: 60, qty: 25 },
-    { id: 'bb-2', name: 'Book Binding [pgs > 50]', price: 300, cost: 90, qty: 25 },
-    { id: 'bb-3', name: 'Book Binding [pgs < 100]', price: 400, cost: 120, qty: 25 },
-    { id: 'bb-4', name: 'Book Binding - Tape Binding', price: 250, cost: 80, qty: 25 },
+    { id: 'bb-1', name: 'Book Binding [pgs > 20]', price: 200, qty: 25 },
+    { id: 'bb-2', name: 'Book Binding [pgs > 50]', price: 300, qty: 25 },
+    { id: 'bb-3', name: 'Book Binding [pgs < 100]', price: 400, qty: 25 },
+    { id: 'bb-4', name: 'Book Binding - Tape Binding', price: 250, qty: 25 },
   ]},
   { category: 'Type Setting', icon: 'Type', color: 'text-orange-400', items: [
-    { id: 'ge-1', name: 'CV [Without Photo]', price: 250, cost: 0, qty: 0 },
-    { id: 'ge-2', name: 'CV [With Photo]', price: 350, cost: 0, qty: 0 },
-    { id: 'ge-3', name: 'CV [Advanced + ATS]', price: 800, cost: 0, qty: 0 },
-    { id: 'ge-4', name: 'Name Tag', price: 120, cost: 30, qty: 50 },
-    { id: 'ge-5', name: 'Name Stickers [Color]', price: 100, cost: 25, qty: 50 },
-    { id: 'ge-6', name: 'Name Stickers [B/W]', price: 80, cost: 20, qty: 50 },
-    { id: 'ge-7', name: 'Book Cover Design', price: 200, cost: 0, qty: 0 },
+    { id: 'ge-1', name: 'CV [Without Photo]', price: 250, qty: 0 },
+    { id: 'ge-2', name: 'CV [With Photo]', price: 350, qty: 0 },
+    { id: 'ge-3', name: 'CV [Advanced + ATS]', price: 800, qty: 0 },
+    { id: 'ge-4', name: 'Name Tag', price: 120, qty: 50 },
+    { id: 'ge-5', name: 'Name Stickers [Color]', price: 100, qty: 50 },
+    { id: 'ge-6', name: 'Name Stickers [B/W]', price: 80, qty: 50 },
+    { id: 'ge-7', name: 'Book Cover Design', price: 200, qty: 0 },
   ]},
   { category: 'Online Services', icon: 'Package', color: 'text-purple-400', items: [
-    { id: 'os-1', name: 'Online App [Per Page]', price: 150, cost: 0, qty: 0 },
-    { id: 'os-2', name: 'Campus Application', price: 400, cost: 0, qty: 0 },
-    { id: 'os-3', name: 'Email', price: 50, cost: 0, qty: 0 },
-    { id: 'os-4', name: 'Vehicle Licence renewal', price: 150, cost: 0, qty: 0 },
+    { id: 'os-1', name: 'Online App [Per Page]', price: 150, qty: 0 },
+    { id: 'os-2', name: 'Campus Application', price: 400, qty: 0 },
+    { id: 'os-3', name: 'Email', price: 50, qty: 0 },
+    { id: 'os-4', name: 'Vehicle Licence renewal', price: 150, qty: 0 },
   ]},
   { category: 'Downloads & Media', icon: 'Download', color: 'text-yellow-400', items: [
-    { id: 'dm-1', name: 'Images', price: 5, cost: 0, qty: 0 },
-    { id: 'dm-2', name: 'Mp3 Songs', price: 1, cost: 0, qty: 0 },
-    { id: 'dm-3', name: 'Movies', price: 50, cost: 0, qty: 0 },
-    { id: 'dm-4', name: 'Video Songs', price: 20, cost: 0, qty: 0 },
-    { id: 'dm-5', name: 'Software [1GB]', price: 100, cost: 0, qty: 0 },
-    { id: 'dm-6', name: 'Games [1GB]', price: 100, cost: 0, qty: 0 },
-    { id: 'dm-7', name: 'Exam Result Sheet', price: 50, cost: 0, qty: 0 },
+    { id: 'dm-1', name: 'Images', price: 5, qty: 0 },
+    { id: 'dm-2', name: 'Mp3 Songs', price: 1, qty: 0 },
+    { id: 'dm-3', name: 'Movies', price: 50, qty: 0 },
+    { id: 'dm-4', name: 'Video Songs', price: 20, qty: 0 },
+    { id: 'dm-5', name: 'Software [1GB]', price: 100, qty: 0 },
+    { id: 'dm-6', name: 'Games [1GB]', price: 100, qty: 0 },
+    { id: 'dm-7', name: 'Exam Result Sheet', price: 50, qty: 0 },
   ]},
   { category: 'Custom & Utilities', icon: 'Settings', color: 'text-slate-400', items: [
-    { id: 'cu-1', name: 'Custom Item', price: 0, cost: 0, qty: 0 },
+    { id: 'cu-1', name: 'Custom Item', price: 0, qty: 0 },
   ]}
 ];
 
@@ -112,6 +110,9 @@ export default function ItemsManager() {
   const [loading, setLoading] = useState(true);
   const [isMigrating, setIsMigrating] = useState(false);
   
+  // Catalog Mode ('services' = Expense-based services without per-item cost, 'resale' = empty resale catalog)
+  const [catalogMode, setCatalogMode] = useState('services');
+
   // Selection & Search Filter
   const [selectedCatId, setSelectedCatId] = useState('ALL'); // 'ALL' or specific category id
   const [searchQuery, setSearchQuery] = useState('');
@@ -204,19 +205,29 @@ export default function ItemsManager() {
   };
 
   const handleExportCSV = () => {
-    let csvContent = "data:text/csv;charset=utf-8,Category,Service Name,Cost (Rs),Price (Rs),Qty\n";
+    const isResale = catalogMode === 'resale';
+    let csvContent = isResale
+      ? "data:text/csv;charset=utf-8,Category,Item Name,Buying Cost (Rs),Price (Rs),Qty\n"
+      : "data:text/csv;charset=utf-8,Category,Service Name,Price (Rs),Qty\n";
+
     categories.forEach(cat => {
-      (cat.items || []).forEach(item => {
-        const cost = item.cost !== undefined ? item.cost : 0;
-        const price = item.price !== undefined ? item.price : 0;
-        const qty = item.qty !== undefined ? item.qty : 0;
-        csvContent += `"${cat.category}","${item.name}",${cost},${price},${qty}\n`;
-      });
+      (cat.items || [])
+        .filter(item => isResale ? item.itemType === 'resale' : item.itemType !== 'resale')
+        .forEach(item => {
+          const price = item.price !== undefined ? item.price : 0;
+          const qty = item.qty !== undefined ? item.qty : 0;
+          if (isResale) {
+            const cost = item.cost !== undefined ? item.cost : 0;
+            csvContent += `"${cat.category}","${item.name}",${cost},${price},${qty}\n`;
+          } else {
+            csvContent += `"${cat.category}","${item.name}",${price},${qty}\n`;
+          }
+        });
     });
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `desh_services_prices_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute("download", `desh_${isResale ? 'resale_items' : 'services_prices'}_${new Date().toISOString().split('T')[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -227,6 +238,10 @@ export default function ItemsManager() {
     const element = document.getElementById('pdf-export-container');
     if (!element) return;
     try {
+      const [{ default: jsPDF }, { toPng }] = await Promise.all([
+        import('jspdf'),
+        import('html-to-image')
+      ]);
       const imgData = await toPng(element, { backgroundColor: '#ffffff', pixelRatio: 2 });
       
       const doc = new jsPDF('p', 'mm', 'a4');
@@ -247,20 +262,22 @@ export default function ItemsManager() {
       notify.error("Item name is required");
       return;
     }
+    const isResale = catalogMode === 'resale';
     try {
       const categoryDoc = categories.find(c => c.id === catId);
       const newItem = {
         id: `item-${Date.now()}`,
         name: newItemName.trim(),
         price: Number(newItemPrice) || 0,
-        cost: Number(newItemCost) || 0,
-        qty: Number(newItemQty) || 0
+        cost: isResale ? (Number(newItemCost) || 0) : 0,
+        qty: Number(newItemQty) || 0,
+        itemType: isResale ? 'resale' : 'service'
       };
       const newItems = [...(categoryDoc.items || []), newItem];
       await categoryService.updateCategory(catId, { items: newItems });
       
       setCategories(categories.map(c => c.id === catId ? { ...c, items: newItems } : c));
-      notify.success("Product / Service added successfully!");
+      notify.success(isResale ? "Resale item added successfully!" : "Service added successfully!");
       setNewItemMode(null);
       setNewItemName("");
       setNewItemPrice("");
@@ -274,6 +291,7 @@ export default function ItemsManager() {
 
   const handleEditSave = async (catId) => {
     if (!editingItem) return;
+    const isResale = editingItem.item?.itemType === 'resale';
     try {
       const categoryDoc = categories.find(c => c.id === catId);
       const newItems = [...categoryDoc.items];
@@ -281,14 +299,15 @@ export default function ItemsManager() {
         ...newItems[editingItem.itemIndex],
         name: editingName.trim(),
         price: Number(editingPrice) || 0,
-        cost: Number(editingCost) || 0,
-        qty: Number(editingQty) || 0
+        cost: isResale ? (Number(editingCost) || 0) : 0,
+        qty: Number(editingQty) || 0,
+        itemType: isResale ? 'resale' : 'service'
       };
 
       await categoryService.updateCategory(catId, { items: newItems });
       
       setCategories(categories.map(c => c.id === catId ? { ...c, items: newItems } : c));
-      notify.success("Product / Service updated successfully!");
+      notify.success(isResale ? "Resale item updated successfully!" : "Service updated successfully!");
       setEditingItem(null);
     } catch (error) {
       console.error(error);
@@ -398,10 +417,20 @@ export default function ItemsManager() {
     if (categoryIndex === -1) return;
     
     const categoryDoc = categories[categoryIndex];
-    const newItems = Array.from(categoryDoc.items || []);
-    
-    const [movedItem] = newItems.splice(source.index, 1);
-    newItems.splice(destination.index, 0, movedItem);
+    const allItems = Array.from(categoryDoc.items || []);
+    const isResaleMode = catalogMode === 'resale';
+    const matchingIndices = allItems
+      .map((item, idx) => ({ item, idx }))
+      .filter(({ item }) => (isResaleMode ? item.itemType === 'resale' : item.itemType !== 'resale'))
+      .map(({ idx }) => idx);
+
+    const origSrcIdx = matchingIndices[source.index];
+    const origDestIdx = matchingIndices[destination.index];
+    if (origSrcIdx === undefined || origDestIdx === undefined) return;
+
+    const newItems = [...allItems];
+    const [movedItem] = newItems.splice(origSrcIdx, 1);
+    newItems.splice(origDestIdx, 0, movedItem);
     
     setCategories(categories.map(c => c.id === catId ? { ...c, items: newItems } : c));
     
@@ -414,29 +443,43 @@ export default function ItemsManager() {
   };
 
   // Metrics
-  const totalItemsCount = useMemo(() => {
-    return categories.reduce((sum, cat) => sum + ((cat.items || []).length), 0);
+  const servicesItemsCount = useMemo(() => {
+    return categories.reduce((sum, cat) => sum + ((cat.items || []).filter(i => i.itemType !== 'resale').length), 0);
   }, [categories]);
 
-  // Filter Categories by selection and search query
+  const resaleItemsCount = useMemo(() => {
+    return categories.reduce((sum, cat) => sum + ((cat.items || []).filter(i => i.itemType === 'resale').length), 0);
+  }, [categories]);
+
+  const totalItemsCount = catalogMode === 'resale' ? resaleItemsCount : servicesItemsCount;
+
+  // Filter Categories by catalogMode, selection and search query
   const displayedCategories = useMemo(() => {
+    const isResaleMode = catalogMode === 'resale';
     return categories.filter(cat => {
       if (selectedCatId !== 'ALL' && cat.id !== selectedCatId) return false;
       return true;
     }).map(cat => {
-      if (!searchQuery.trim()) return cat;
+      // Preserve original index on each item so edit/delete operate on exact array indices
+      const modeItems = (cat.items || [])
+        .map((item, origIdx) => ({ ...item, _origIndex: origIdx }))
+        .filter(item => isResaleMode ? item.itemType === 'resale' : item.itemType !== 'resale');
+
+      if (!searchQuery.trim()) return { ...cat, items: modeItems };
       const q = searchQuery.toLowerCase().trim();
-      const filteredItems = (cat.items || []).filter(item => 
+      const filteredItems = modeItems.filter(item =>
         (item.name || '').toLowerCase().includes(q)
       );
       return { ...cat, items: filteredItems };
     }).filter(cat => {
-      // If searching, only show categories that matched or if category name matched
+      if (isResaleMode) {
+        return (cat.items || []).length > 0;
+      }
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase().trim();
       return (cat.category || '').toLowerCase().includes(q) || (cat.items || []).length > 0;
     });
-  }, [categories, selectedCatId, searchQuery]);
+  }, [categories, catalogMode, selectedCatId, searchQuery]);
 
   if (loading) {
     return (
@@ -460,14 +503,58 @@ export default function ItemsManager() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-black text-white tracking-wider uppercase">Products & Services</h2>
+              <h2 className="text-sm font-black text-white tracking-wider uppercase">
+                {catalogMode === 'resale' ? 'Resale Items' : 'Services Catalog'}
+              </h2>
               <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-400 border border-sky-500/20 font-mono">
                 {totalItemsCount} Items
               </span>
             </div>
             <p className="text-[11px] text-slate-400 hidden sm:block">
-              {categories.length} Categories • Real-time POS pricing & catalog management
+              {catalogMode === 'resale'
+                ? 'Physical resale inventory with buying cost tracking'
+                : `${categories.length} Categories • Expense-Based Model (No per-service cost)`}
             </p>
+          </div>
+
+          {/* Services / Resale Items Toggle */}
+          <div className="flex items-center bg-[#090d16] p-0.5 rounded-xl border border-slate-800 ml-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setCatalogMode('services');
+                setEditingItem(null);
+                setNewItemMode(null);
+              }}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                catalogMode === 'services'
+                  ? 'bg-sky-500 text-slate-950 font-black shadow-sm'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <span>Services</span>
+              <span className={`text-[9px] font-mono px-1 rounded ${catalogMode === 'services' ? 'bg-slate-950/20 text-slate-950' : 'bg-slate-800 text-slate-400'}`}>
+                {servicesItemsCount}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCatalogMode('resale');
+                setEditingItem(null);
+                setNewItemMode(null);
+              }}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                catalogMode === 'resale'
+                  ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <span>Resale Items</span>
+              <span className={`text-[9px] font-mono px-1 rounded ${catalogMode === 'resale' ? 'bg-slate-950/20 text-slate-950' : 'bg-slate-800 text-slate-400'}`}>
+                {resaleItemsCount}
+              </span>
+            </button>
           </div>
         </div>
 
@@ -572,7 +659,7 @@ export default function ItemsManager() {
             {categories.map((cat, idx) => {
               const IconCmp = ICON_MAP[cat.icon] || FcPackage;
               const isSelected = selectedCatId === cat.id;
-              const itemCount = (cat.items || []).length;
+              const itemCount = (cat.items || []).filter(i => catalogMode === 'resale' ? i.itemType === 'resale' : i.itemType !== 'resale').length;
 
               return (
                 <div
@@ -698,11 +785,26 @@ export default function ItemsManager() {
           <DragDropContext onDragEnd={handleDragEnd}>
             <div className="space-y-4">
               {displayedCategories.length === 0 ? (
-                <div className="py-20 text-center flex flex-col items-center justify-center gap-2 text-slate-500">
-                  <Tags className="w-10 h-10 text-slate-600 stroke-[1.5]" />
-                  <p className="text-sm font-bold text-slate-300">No products or categories match your query</p>
-                  <p className="text-xs text-slate-500">Clear your search or choose another category.</p>
-                </div>
+                catalogMode === 'resale' && !searchQuery.trim() ? (
+                  <div className="py-16 px-6 text-center flex flex-col items-center justify-center gap-3 text-slate-400">
+                    <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center text-amber-400">
+                      <Package className="w-7 h-7 stroke-[1.5]" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-black text-slate-200 uppercase tracking-wide">Resale Items Catalog is Empty</p>
+                      <p className="text-xs text-slate-400 max-w-md mt-1 leading-relaxed">
+                        You are currently using the <span className="text-emerald-400 font-bold">Expense-Based True Net Profit Model</span> with Services only.
+                        Physical resale products (with per-item Buying Cost) can be added later when you start reselling hardware or accessories.
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="py-20 text-center flex flex-col items-center justify-center gap-2 text-slate-500">
+                    <Tags className="w-10 h-10 text-slate-600 stroke-[1.5]" />
+                    <p className="text-sm font-bold text-slate-300">No products or categories match your query</p>
+                    <p className="text-xs text-slate-500">Clear your search or choose another category.</p>
+                  </div>
+                )
               ) : (
                 displayedCategories.map((cat) => {
                   const IconCmp = ICON_MAP[cat.icon] || FcPackage;
@@ -794,15 +896,17 @@ export default function ItemsManager() {
                               ref={provided.innerRef}
                             >
                               {(cat.items || []).map((item, idx) => {
-                                const isEditing = editingItem?.catId === cat.id && editingItem?.itemIndex === idx;
-                                const costVal = Number(item.cost || 0);
+                                const origIdx = item._origIndex ?? idx;
+                                const isEditing = editingItem?.catId === cat.id && editingItem?.itemIndex === origIdx;
+                                const isResaleItem = item.itemType === 'resale';
+                                const costVal = isResaleItem ? Number(item.cost || 0) : 0;
                                 const priceVal = Number(item.price || 0);
                                 const profitVal = Math.max(0, priceVal - costVal);
 
                                 return (
                                   <Draggable
-                                    key={item.id || `item-${idx}`}
-                                    draggableId={item.id || `item-${idx}`}
+                                    key={item.id || `item-${origIdx}`}
+                                    draggableId={item.id || `item-${origIdx}`}
                                     index={idx}
                                   >
                                     {(providedDrag, snapshot) => (
@@ -834,7 +938,7 @@ export default function ItemsManager() {
                                               type="text"
                                               value={editingName}
                                               onChange={(e) => setEditingName(e.target.value)}
-                                              placeholder="Item Name"
+                                              placeholder={isResaleItem ? "Item Name" : "Service Name"}
                                               className="bg-[#071326] text-xs text-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-700 focus:border-sky-500 outline-none flex-1 min-w-[140px]"
                                             />
                                             <div className="flex items-center gap-1.5">
@@ -845,13 +949,15 @@ export default function ItemsManager() {
                                                 placeholder="Qty"
                                                 className="bg-[#071326] text-xs text-sky-400 font-mono font-bold px-2 py-1.5 rounded-lg border border-slate-700 focus:border-sky-500 outline-none w-16 text-right"
                                               />
-                                              <input
-                                                type="number"
-                                                value={editingCost}
-                                                onChange={(e) => setEditingCost(e.target.value)}
-                                                placeholder="Buy Cost"
-                                                className="bg-[#071326] text-xs text-rose-400 font-mono font-bold px-2 py-1.5 rounded-lg border border-slate-700 focus:border-rose-500 outline-none w-20 text-right"
-                                              />
+                                              {isResaleItem && (
+                                                <input
+                                                  type="number"
+                                                  value={editingCost}
+                                                  onChange={(e) => setEditingCost(e.target.value)}
+                                                  placeholder="Buy Cost"
+                                                  className="bg-[#071326] text-xs text-rose-400 font-mono font-bold px-2 py-1.5 rounded-lg border border-slate-700 focus:border-rose-500 outline-none w-20 text-right"
+                                                />
+                                              )}
                                               <input
                                                 type="number"
                                                 value={editingPrice}
@@ -869,7 +975,7 @@ export default function ItemsManager() {
                                               </span>
                                             </div>
 
-                                            {/* Metrics: Qty, Cost, Price, Margin */}
+                                            {/* Metrics: Qty, (Resale Cost only), Price */}
                                             <div className="flex items-center gap-3">
                                               {/* Qty Pill */}
                                               {item.qty !== undefined && Number(item.qty) > 0 && (
@@ -878,8 +984,8 @@ export default function ItemsManager() {
                                                 </span>
                                               )}
 
-                                              {/* Cost Pill */}
-                                              {costVal > 0 && (
+                                              {/* Cost Pill (Resale Items Only) */}
+                                              {isResaleItem && costVal > 0 && (
                                                 <span className="text-[10px] font-mono text-slate-400 bg-slate-900 border border-slate-800 px-2 py-0.5 rounded-md">
                                                   Cost: <strong className="text-slate-300">Rs {costVal.toFixed(2)}</strong>
                                                 </span>
@@ -890,8 +996,8 @@ export default function ItemsManager() {
                                                 Rs {priceVal.toFixed(2)}
                                               </span>
 
-                                              {/* Margin/Profit Badge */}
-                                              {costVal > 0 && priceVal > costVal && (
+                                              {/* Margin/Profit Badge (Resale Items Only) */}
+                                              {isResaleItem && costVal > 0 && priceVal > costVal && (
                                                 <span className="text-[10px] font-mono font-bold text-teal-300 bg-teal-500/10 border border-teal-500/20 px-1.5 py-0.5 rounded hidden sm:inline-block">
                                                   +Rs {profitVal.toFixed(2)}
                                                 </span>
@@ -923,10 +1029,10 @@ export default function ItemsManager() {
                                             <>
                                               <button
                                                 onClick={() => {
-                                                  setEditingItem({ catId: cat.id, itemIndex: idx });
+                                                  setEditingItem({ catId: cat.id, itemIndex: origIdx, item });
                                                   setEditingName(item.name);
                                                   setEditingPrice(item.price);
-                                                  setEditingCost(item.cost !== undefined ? item.cost : "");
+                                                  setEditingCost(isResaleItem && item.cost !== undefined ? item.cost : "");
                                                   setEditingQty(item.qty !== undefined ? item.qty : "");
                                                 }}
                                                 className="p-1.5 text-slate-400 hover:text-sky-300 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
@@ -935,7 +1041,7 @@ export default function ItemsManager() {
                                                 <Edit2 className="w-3.5 h-3.5" />
                                               </button>
                                               <button
-                                                onClick={() => handleDeleteItem(cat.id, idx)}
+                                                onClick={() => handleDeleteItem(cat.id, origIdx)}
                                                 className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
                                                 title="Delete Item"
                                               >
@@ -960,7 +1066,7 @@ export default function ItemsManager() {
                           <div className="mt-2.5 p-3 rounded-xl bg-[#090d16] border border-emerald-500/30 flex flex-col sm:flex-row items-center gap-2 animate-in fade-in duration-200">
                             <input
                               type="text"
-                              placeholder="New Service or Item Name..."
+                              placeholder={catalogMode === 'resale' ? "New Resale Item Name..." : "New Service Name..."}
                               value={newItemName}
                               onChange={(e) => setNewItemName(e.target.value)}
                               className="bg-[#071326] text-xs text-slate-100 px-3 py-1.5 rounded-lg border border-slate-700 focus:border-emerald-500 outline-none flex-1 w-full sm:w-auto"
@@ -973,13 +1079,15 @@ export default function ItemsManager() {
                                 onChange={(e) => setNewItemQty(e.target.value)}
                                 className="bg-[#071326] text-xs text-sky-400 font-mono font-bold px-2 py-1.5 rounded-lg border border-slate-700 focus:border-sky-500 outline-none w-16 text-right"
                               />
-                              <input
-                                type="number"
-                                placeholder="Cost (Rs)"
-                                value={newItemCost}
-                                onChange={(e) => setNewItemCost(e.target.value)}
-                                className="bg-[#071326] text-xs text-rose-400 font-mono font-bold px-2 py-1.5 rounded-lg border border-slate-700 focus:border-rose-500 outline-none w-20 text-right"
-                              />
+                              {catalogMode === 'resale' && (
+                                <input
+                                  type="number"
+                                  placeholder="Cost (Rs)"
+                                  value={newItemCost}
+                                  onChange={(e) => setNewItemCost(e.target.value)}
+                                  className="bg-[#071326] text-xs text-rose-400 font-mono font-bold px-2 py-1.5 rounded-lg border border-slate-700 focus:border-rose-500 outline-none w-20 text-right"
+                                />
+                              )}
                               <input
                                 type="number"
                                 placeholder="Price (Rs)"
@@ -1008,7 +1116,7 @@ export default function ItemsManager() {
                             className="w-full mt-2 py-2 border border-dashed border-slate-800 hover:border-emerald-500/30 rounded-xl text-xs font-semibold text-slate-400 hover:text-emerald-300 hover:bg-emerald-500/5 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" />
-                            <span>Add Service / Product to {cat.category}</span>
+                            <span>Add {catalogMode === 'resale' ? 'Resale Item' : 'Service'} to {cat.category}</span>
                           </button>
                         )}
 

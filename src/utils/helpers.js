@@ -46,3 +46,33 @@ export const formatDirectDownloadLink = (url) => {
 
   return trimmed;
 };
+
+/**
+ * Expense-Based True Net Profit Model:
+ * Services carry 0 per-item cost (consumables & overhead are tracked in Expenses).
+ * Direct buying cost is only counted for physical resale items (itemType === 'resale')
+ * and repair jobs (sale.isRepair).
+ */
+export const getSaleDirectCost = (sale) => {
+  if (!sale) return 0;
+  if (sale.isRepair) {
+    return Number(sale.cost || 0);
+  }
+  let totalCost = 0;
+  if (sale.cartItems && Array.isArray(sale.cartItems)) {
+    sale.cartItems.forEach((item) => {
+      if (item && item.itemType === 'resale') {
+        totalCost += Number(item.cost || 0) * Number(item.qty || 1);
+      }
+    });
+  }
+  return totalCost;
+};
+
+/**
+ * Gross realized income for a single sale before operating expenses.
+ */
+export const getSaleGrossIncome = (sale) => {
+  if (!sale) return 0;
+  return Number(sale.amount || 0) - getSaleDirectCost(sale);
+};

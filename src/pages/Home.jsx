@@ -1,14 +1,15 @@
-import { useEffect } from 'react';
+import { useEffect, lazy, Suspense } from 'react';
 import MainLayout from '../layouts/MainLayout';
 import Hero from '../components/home/Hero';
-import OnlinePortfolioGallery from '../components/home/OnlinePortfolioGallery';
-import OnlineServices from '../components/home/OnlineServices';
-import Services from '../components/home/Services';
-import SocialChannels from '../components/home/SocialChannels';
-import WorkingHoursAndLocation from '../components/home/WorkingHoursAndLocation';
-import About from '../components/home/About';
-import QuickInquiry from '../components/home/QuickInquiry';
 import { visitTracker } from '../services/visitTracker';
+
+const OnlinePortfolioGallery = lazy(() => import('../components/home/OnlinePortfolioGallery'));
+const OnlineServices = lazy(() => import('../components/home/OnlineServices'));
+const Services = lazy(() => import('../components/home/Services'));
+const SocialChannels = lazy(() => import('../components/home/SocialChannels'));
+const WorkingHoursAndLocation = lazy(() => import('../components/home/WorkingHoursAndLocation'));
+const About = lazy(() => import('../components/home/About'));
+const QuickInquiry = lazy(() => import('../components/home/QuickInquiry'));
 
 export default function Home() {
   useEffect(() => {
@@ -41,26 +42,28 @@ export default function Home() {
           <Hero />
         </section>
 
-        {/* 1. Our Works & Real Samples Showcase Slider (Directly below Hero) */}
-        <OnlinePortfolioGallery />
+        <Suspense fallback={null}>
+          {/* 1. Our Works & Real Samples Showcase Slider (Directly below Hero) */}
+          <OnlinePortfolioGallery />
 
-        {/* 2. 100% Online Services Grid (Remote Applications, Design, Courier Print & Remote Support) */}
-        <OnlineServices />
+          {/* 2. 100% Online Services Grid (Remote Applications, Design, Courier Print & Remote Support) */}
+          <OnlineServices />
 
-        {/* 3. Services Showcase (In-store & General) */}
-        <Services />
+          {/* 3. Services Showcase (In-store & General) */}
+          <Services />
 
-        {/* 2. Digital Community & EduHub Showcase (YouTube, TikTok, EduHub) */}
-        <SocialChannels />
+          {/* 2. Digital Community & EduHub Showcase (YouTube, TikTok, EduHub) */}
+          <SocialChannels />
 
-        {/* 3. Store Working Hours & Google Map Location */}
-        <WorkingHoursAndLocation />
+          {/* 3. Store Working Hours & Google Map Location */}
+          <WorkingHoursAndLocation />
 
-        {/* 4. About & Quality Standards */}
-        <About />
+          {/* 4. About & Quality Standards */}
+          <About />
 
-        {/* 5. Direct Message / WhatsApp Inquiry Form */}
-        <QuickInquiry />
+          {/* 5. Direct Message / WhatsApp Inquiry Form */}
+          <QuickInquiry />
+        </Suspense>
 
       </div>
     </MainLayout>

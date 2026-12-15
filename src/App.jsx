@@ -1,10 +1,11 @@
-import React, { Suspense } from 'react';
+import { Suspense, lazy } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { Analytics } from '@vercel/analytics/react';
-import Home from './pages/Home';
-import Admin from './pages/Admin';
 import Loader from './components/Loader';
+
+const Home = lazy(() => import('./pages/Home'));
+const Admin = lazy(() => import('./pages/Admin'));
 
 export default function App() {
   return (

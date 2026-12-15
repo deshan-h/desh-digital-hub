@@ -36,6 +36,7 @@ import InvoicePreviewModal from '../../components/common/InvoicePreviewModal';
 import { notify } from '../../utils/toast';
 import { customerService, salesService } from '../../services/supabaseService';
 import { supabase } from '../../config/supabase';
+import { getSaleGrossIncome } from '../../utils/helpers';
 
 export default function History({ 
   salesHistory = [], 
@@ -272,18 +273,7 @@ export default function History({
     setPreviewOptions({ isUtility });
   };
 
-  const getSaleIncome = (sale) => {
-    if (sale.isRepair) {
-      return Number(sale.amount || 0) - Number(sale.cost || 0);
-    }
-    let totalCost = 0;
-    if (sale.cartItems && Array.isArray(sale.cartItems)) {
-      sale.cartItems.forEach(item => {
-        totalCost += (Number(item.cost || 0) * Number(item.qty || 1));
-      });
-    }
-    return Number(sale.amount || 0) - totalCost;
-  };
+  const getSaleIncome = getSaleGrossIncome;
 
   // Manual Refresh
   const handleRefresh = async () => {
@@ -740,10 +730,10 @@ export default function History({
                 </span>
               </div>
 
-              {/* Net Income Pill (Admin Only) */}
+              {/* Gross Income Pill (Admin Only - before operating expenses) */}
               {isAdmin && (
                 <div className="bg-[#090d16] border border-sky-500/30 rounded-xl px-2.5 py-1 text-right">
-                  <span className="text-[9px] uppercase tracking-wider text-sky-400/80 block leading-none">Net Income</span>
+                  <span className="text-[9px] uppercase tracking-wider text-sky-400/80 block leading-none">Gross Income</span>
                   <span className="text-xs font-black text-sky-300 font-mono">
                     Rs. {totalFilteredIncome.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
@@ -893,9 +883,9 @@ export default function History({
                           <div className={`font-black text-xs ${isCredit ? 'text-amber-400' : 'text-emerald-400'}`}>
                             {isCredit ? `Rs. ${amountVal.toFixed(2)}` : `+Rs. ${amountVal.toFixed(2)}`}
                           </div>
-                          {isAdmin && (
+                          {isAdmin && Math.abs(income - amountVal) > 0.01 && (
                             <div className="text-[9px] font-bold text-sky-400/80 mt-0.5">
-                              Inc: Rs. {income.toFixed(2)}
+                              Gross: Rs. {income.toFixed(2)}
                             </div>
                           )}
                         </td>

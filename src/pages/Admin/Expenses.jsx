@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { expenseService } from '../../services/supabaseService';
 import { parseTimestamp } from '../../utils/helpers';
 import { 
@@ -7,25 +7,20 @@ import {
   Trash2, 
   Wallet, 
   DollarSign, 
-  Calendar, 
-  ChevronLeft, 
-  ChevronRight, 
   ChevronDown, 
   RotateCcw, 
   RefreshCw, 
   X, 
   Download, 
-  Tag, 
   Sparkles, 
   Clock, 
-  ArrowUpDown,
-  Filter,
-  Check
+  Filter
 } from 'lucide-react';
 import { 
   format, 
   addMonths, 
   subMonths, 
+  subDays,
   startOfMonth, 
   endOfMonth, 
   startOfDay, 
@@ -34,6 +29,7 @@ import {
 } from 'date-fns';
 import { notify } from '../../utils/toast';
 import DeleteConfirmModal from '../../components/DeleteConfirmModal';
+import { PeriodCalendarDropdown, SingleDateCalendarPicker } from '../../components/common/SystemCalendarDropdown';
 
 const QUICK_EXPENSE_ITEMS = [
   { name: "A4 Paper Bundle", tag: "Stationery" },
@@ -47,16 +43,17 @@ const QUICK_EXPENSE_ITEMS = [
 
 export default function Expenses({ isAdmin }) {
   const [records, setRecords] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
 
   // Month Navigation & Period Filter States
-  const [monthFilterType, setMonthFilterType] = useState('this-month'); // 'this-month', 'last-month', 'all-time', 'today', 'this-week', 'this-year', 'custom-month'
+  const [monthFilterType, setMonthFilterType] = useState('this-month'); // 'this-month', 'last-month', 'all-time', 'today', 'yesterday', 'this-week', 'this-year', 'custom-month', 'custom-day', 'custom-range'
   const [currentSelectedMonth, setCurrentSelectedMonth] = useState(new Date());
+  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [customRange, setCustomRange] = useState({ start: new Date(), end: new Date() });
 
   // Sidebar Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('date-desc'); // 'date-desc', 'date-asc', 'amount-desc', 'amount-asc', 'name-asc'
-  const [tagFilter, setTagFilter] = useState('ALL');
   const [minAmount, setMinAmount] = useState('');
   const [maxAmount, setMaxAmount] = useState('');
 
@@ -70,10 +67,6 @@ export default function Expenses({ isAdmin }) {
   // Delete Modal State
   const [deleteRecordId, setDeleteRecordId] = useState(null);
 
-  useEffect(() => {
-    fetchRecords();
-  }, []);
-
   const fetchRecords = async () => {
     setLoading(true);
     try {
@@ -86,6 +79,22 @@ export default function Expenses({ isAdmin }) {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    let active = true;
+    expenseService.getExpenses()
+      .then((data) => {
+        if (active) setRecords(data || []);
+      })
+      .catch((error) => {
+        console.error("Error fetching expenses:", error);
+        notify.error("Failed to load expenses.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   // Month Navigation Handlers
   const handlePrevMonth = () => {
@@ -110,16 +119,24 @@ export default function Expenses({ isAdmin }) {
   };
 
   // Compute Active Date Range based on Period Filter
-  const { startDate, endDate, periodLabel } = useMemo(() => {
+  const { startDate, endDate, periodLabel, triggerLabel } = useMemo(() => {
     const now = new Date();
     let start = null;
     let end = null;
     let label = 'This Month';
+    let shortLabel = `This month (${format(now, 'MMM yyyy')})`;
 
     if (monthFilterType === 'today') {
       start = startOfDay(now);
       end = endOfDay(now);
       label = `Today (${format(now, 'MMM dd, yyyy')})`;
+      shortLabel = `Today (${format(now, 'dd MMM')})`;
+    } else if (monthFilterType === 'yesterday') {
+      const y = subDays(now, 1);
+      start = startOfDay(y);
+      end = endOfDay(y);
+      label = `Yesterday (${format(y, 'MMM dd, yyyy')})`;
+      shortLabel = `Yesterday (${format(y, 'dd MMM')})`;
     } else if (monthFilterType === 'this-week') {
       const day = now.getDay();
       const diffToMonday = day === 0 ? 6 : day - 1;
@@ -128,31 +145,59 @@ export default function Expenses({ isAdmin }) {
       start.setHours(0, 0, 0, 0);
       end = endOfDay(now);
       label = `This Week (${format(start, 'MMM dd')} - ${format(end, 'MMM dd')})`;
+      shortLabel = `This Week`;
     } else if (monthFilterType === 'this-month') {
       start = startOfMonth(now);
       end = endOfMonth(now);
       label = `This Month (${format(now, 'MMMM yyyy')})`;
+      shortLabel = `This month (${format(now, 'MMM yyyy')})`;
     } else if (monthFilterType === 'last-month') {
       const lm = subMonths(now, 1);
       start = startOfMonth(lm);
       end = endOfMonth(lm);
       label = `Last Month (${format(lm, 'MMMM yyyy')})`;
+      shortLabel = `Last month (${format(lm, 'MMM yyyy')})`;
     } else if (monthFilterType === 'this-year') {
       start = new Date(now.getFullYear(), 0, 1, 0, 0, 0);
       end = new Date(now.getFullYear(), 11, 31, 23, 59, 59);
       label = `This Year (${now.getFullYear()})`;
+      shortLabel = `This Year (${now.getFullYear()})`;
     } else if (monthFilterType === 'custom-month') {
       start = startOfMonth(currentSelectedMonth);
       end = endOfMonth(currentSelectedMonth);
       label = format(currentSelectedMonth, 'MMMM yyyy');
+      shortLabel = format(currentSelectedMonth, 'MMMM yyyy');
+    } else if (monthFilterType === 'custom-day') {
+      start = startOfDay(selectedDate);
+      end = endOfDay(selectedDate);
+      label = format(selectedDate, 'dd MMM yyyy');
+      shortLabel = format(selectedDate, 'dd MMM yyyy');
+    } else if (monthFilterType === 'custom-range' && customRange?.start && customRange?.end) {
+      start = startOfDay(customRange.start);
+      end = endOfDay(customRange.end);
+      label = `${format(start, 'dd MMM yyyy')} - ${format(end, 'dd MMM yyyy')}`;
+      shortLabel = `${format(start, 'dd MMM')} – ${format(end, 'dd MMM')}`;
     } else if (monthFilterType === 'all-time') {
       start = new Date(2020, 0, 1);
       end = new Date(now.getFullYear() + 2, 11, 31);
       label = 'All Time';
+      shortLabel = 'All Time';
     }
 
-    return { startDate: start, endDate: end, periodLabel: label };
-  }, [monthFilterType, currentSelectedMonth]);
+    return { startDate: start, endDate: end, periodLabel: label, triggerLabel: shortLabel };
+  }, [monthFilterType, currentSelectedMonth, selectedDate, customRange]);
+
+  // Dates that have recorded expenses (shown as subtle markers on the calendar)
+  const markedDateKeys = useMemo(() => {
+    const keys = new Set();
+    records.forEach((r) => {
+      const d = r.timestamp ? parseTimestamp(r.timestamp) : (r.expenseDate ? new Date(r.expenseDate) : null);
+      if (d && !isNaN(d.getTime())) {
+        keys.add(format(d, 'yyyy-MM-dd'));
+      }
+    });
+    return keys;
+  }, [records]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -410,60 +455,35 @@ export default function Expenses({ isAdmin }) {
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden space-y-2">
           
           {/* Top Header Control Strip */}
-          <div className="relative z-20 bg-slate-900/60 backdrop-blur-md border border-slate-800/80 rounded-2xl p-2 sm:p-2.5 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-2.5 shrink-0">
+          <div className="relative z-30 bg-slate-900/60 backdrop-blur-md border border-slate-800/80 rounded-2xl p-2 sm:p-2.5 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-2.5 shrink-0">
             
-            {/* Left: Month Navigator `< This month ▾ >` */}
+            {/* Left: System Calendar Period Navigator */}
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-              <div className="flex items-center bg-[#090d16] border border-slate-800/90 rounded-xl p-0.5 shadow-inner">
-                <button
-                  onClick={handlePrevMonth}
-                  className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
-                  title="Previous Month"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                </button>
-                
-                <div className="relative px-1">
-                  <select
-                    value={monthFilterType === 'custom-month' ? 'custom-month' : monthFilterType}
-                    onChange={(e) => handleMonthTypeChange(e.target.value)}
-                    className="appearance-none bg-transparent text-xs font-bold text-slate-200 pl-2 pr-6 py-1 cursor-pointer focus:outline-none"
-                  >
-                    <option value="this-month" className="bg-slate-900 text-slate-200 font-bold">
-                      This month ({format(new Date(), 'MMM yyyy')})
-                    </option>
-                    <option value="last-month" className="bg-slate-900 text-slate-200 font-bold">
-                      Last month ({format(subMonths(new Date(), 1), 'MMM yyyy')})
-                    </option>
-                    {monthFilterType === 'custom-month' && (
-                      <option value="custom-month" className="bg-slate-900 text-rose-400 font-bold">
-                        {format(currentSelectedMonth, 'MMMM yyyy')}
-                      </option>
-                    )}
-                    <option value="today" className="bg-slate-900 text-slate-200 font-bold">
-                      Today
-                    </option>
-                    <option value="this-week" className="bg-slate-900 text-slate-200 font-bold">
-                      This Week
-                    </option>
-                    <option value="this-year" className="bg-slate-900 text-slate-200 font-bold">
-                      This Year ({new Date().getFullYear()})
-                    </option>
-                    <option value="all-time" className="bg-slate-900 text-slate-200 font-bold">
-                      All Time
-                    </option>
-                  </select>
-                  <ChevronDown className="w-3 h-3 text-slate-400 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
-
-                <button
-                  onClick={handleNextMonth}
-                  className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
-                  title="Next Month"
-                >
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              <PeriodCalendarDropdown
+                monthFilterType={monthFilterType}
+                onSelectPreset={handleMonthTypeChange}
+                currentSelectedMonth={currentSelectedMonth}
+                onSelectMonth={(m) => {
+                  setCurrentSelectedMonth(m);
+                  setMonthFilterType('custom-month');
+                }}
+                selectedDate={selectedDate}
+                onSelectSingleDay={(day) => {
+                  setSelectedDate(day);
+                  setCurrentSelectedMonth(day);
+                  setMonthFilterType('custom-day');
+                }}
+                customRange={customRange}
+                onSelectRange={(start, end) => {
+                  setCustomRange({ start, end });
+                  setCurrentSelectedMonth(start);
+                  setMonthFilterType('custom-range');
+                }}
+                onPrevMonth={handlePrevMonth}
+                onNextMonth={handleNextMonth}
+                triggerLabel={triggerLabel}
+                markedDateKeys={markedDateKeys}
+              />
 
               {/* Total Spent in Period Badge */}
               <div className="flex items-center gap-1.5 px-3 py-1 bg-rose-500/10 border border-rose-500/25 rounded-xl shadow-inner text-xs">
@@ -505,7 +525,7 @@ export default function Expenses({ isAdmin }) {
 
           {/* Inline Add Expense Card */}
           {isAddFormOpen && (
-            <div className="bg-[#071326] border border-rose-500/30 rounded-2xl p-4 shadow-2xl space-y-3 shrink-0 animate-in fade-in duration-200">
+            <div className="relative z-20 bg-[#071326] border border-rose-500/30 rounded-2xl p-4 shadow-2xl space-y-3 shrink-0 animate-in fade-in duration-200">
               <div className="flex items-center justify-between border-b border-slate-800 pb-2">
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-rose-400" />
@@ -542,11 +562,9 @@ export default function Expenses({ isAdmin }) {
 
                 <div className="w-full sm:w-44 space-y-1">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Expense Date</label>
-                  <input
-                    type="date"
+                  <SingleDateCalendarPicker
                     value={expenseDate}
-                    onChange={(e) => setExpenseDate(e.target.value)}
-                    className="w-full bg-[#090d16] border border-slate-700 focus:border-rose-500 text-slate-200 text-xs px-3 py-2 rounded-xl focus:outline-none font-mono"
+                    onChange={setExpenseDate}
                   />
                 </div>
 
