@@ -1,10 +1,23 @@
 /**
  * Google Sheets Auto-Sync Service
  * Syncs POS & Services catalog directly to a deployed Google Apps Script Web App
- * so the WhatsApp Business Meta AI agent always reads live prices.
+ * so the WhatsApp Business Meta AI agent always reads live prices and response rules.
  */
 
 const LAST_SYNC_STORAGE_KEY = 'desh_gsheet_last_sync';
+
+export const META_AI_MODES = ['On', 'Ask', 'Off'];
+
+/**
+ * Resolve Meta AI Response mode ('On' | 'Ask' | 'Off') consistently across UI and Sheet sync.
+ */
+export function resolveMetaAiMode(item = {}) {
+  const raw = item?.metaAiResponse;
+  if (raw === 'On' || raw === 'Ask' || raw === 'Off') {
+    return raw;
+  }
+  return 'Ask';
+}
 
 const cleanEnv = (val) => {
   if (!val) return '';
@@ -39,7 +52,7 @@ export function getLastGoogleSheetSync() {
  * Flatten categories & items into an AI-friendly flat table payload.
  * Uses clean sequential brand codes (DDH-001, DDH-002, ...) for the sheet
  * without modifying internal Supabase IDs used by POS favorites.
- * Excludes internal cost/qty fields so only public service/product pricing is synced.
+ * Excludes internal cost/qty fields so only public pricing & Meta AI rules are synced.
  */
 export function buildSheetItemsPayload(categories = []) {
   const rows = [];
@@ -51,8 +64,16 @@ export function buildSheetItemsPayload(categories = []) {
       if (!item || !item.name) return;
       const priceNum = Number(item.price || 0);
       const isResale = item.itemType === 'resale';
+      const metaAiResponse = resolveMetaAiMode(item);
       const code = `DDH-${String(seq).padStart(3, '0')}`;
       seq += 1;
+
+      let priceDisplay = 'Ask Details / Custom Quote';
+      if (metaAiResponse === 'Off') {
+        priceDisplay = 'Do Not Quote (Disabled)';
+      } else if (metaAiResponse === 'On') {
+        priceDisplay = priceNum > 0 ? `Rs. ${priceNum.toLocaleString('en-US')}` : 'Ask for Price';
+      }
 
       rows.push({
         id: code,
@@ -60,8 +81,8 @@ export function buildSheetItemsPayload(categories = []) {
         name: String(item.name).trim(),
         type: isResale ? 'Resale Product' : 'Service',
         price: priceNum,
-        priceDisplay: priceNum > 0 ? `Rs. ${priceNum.toLocaleString('en-US')}` : 'Custom Quote',
-        status: priceNum > 0 ? 'Active' : 'Custom Quote'
+        priceDisplay,
+        metaAiResponse
       });
     });
   });

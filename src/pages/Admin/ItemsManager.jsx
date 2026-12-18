@@ -3,7 +3,9 @@ import { categoryService } from '../../services/supabaseService';
 import {
   syncCatalogToGoogleSheet,
   isGoogleSheetSyncConfigured,
-  getLastGoogleSheetSync
+  getLastGoogleSheetSync,
+  META_AI_MODES,
+  resolveMetaAiMode
 } from '../../services/googleSheetSync';
 import { notify } from '../../utils/toast';
 import DeleteConfirmModal from '../../components/DeleteConfirmModal';
@@ -62,6 +64,42 @@ const ICON_MAP = {
 };
 
 const AVAILABLE_ICONS = Object.keys(ICON_MAP);
+
+const META_AI_PILL_STYLES = {
+  On: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow-[0_0_8px_rgba(16,185,129,0.2)]',
+  Ask: 'bg-amber-500/20 text-amber-300 border-amber-500/40 shadow-[0_0_8px_rgba(245,158,11,0.2)]',
+  Off: 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+};
+
+function MetaAiPillSelector({ value, onChange, compact = true }) {
+  return (
+    <div
+      className="inline-flex items-center rounded-lg bg-slate-950/90 border border-slate-800 p-0.5 gap-0.5 shrink-0"
+      title="Meta AI Response: On (Quote Price) | Ask (Custom Quote) | Off (Do Not Quote)"
+    >
+      {META_AI_MODES.map((mode) => {
+        const active = value === mode;
+        return (
+          <button
+            key={mode}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!active) onChange(mode);
+            }}
+            className={`${compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]'} rounded-md font-bold border transition-all cursor-pointer ${
+              active
+                ? META_AI_PILL_STYLES[mode]
+                : 'border-transparent text-slate-500 hover:text-slate-300 hover:bg-slate-800/60'
+            }`}
+          >
+            {mode}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 const INITIAL_CATEGORIES = [
   { category: 'Printing & Scanning', icon: 'Printer', color: 'text-blue-400', items: [
@@ -161,6 +199,7 @@ export default function ItemsManager() {
   const [editingCost, setEditingCost] = useState("");
   const [editingQty, setEditingQty] = useState("");
   const [editingName, setEditingName] = useState("");
+  const [editingMetaAi, setEditingMetaAi] = useState("Ask");
   const [itemToDelete, setItemToDelete] = useState(null);
   
   // Category CRUD State
@@ -180,6 +219,7 @@ export default function ItemsManager() {
   const [newItemPrice, setNewItemPrice] = useState("");
   const [newItemCost, setNewItemCost] = useState("");
   const [newItemQty, setNewItemQty] = useState("");
+  const [newItemMetaAi, setNewItemMetaAi] = useState("Ask");
 
   const fetchCategories = async () => {
     setLoading(true);
@@ -309,7 +349,8 @@ export default function ItemsManager() {
         price: Number(newItemPrice) || 0,
         cost: isResale ? (Number(newItemCost) || 0) : 0,
         qty: Number(newItemQty) || 0,
-        itemType: isResale ? 'resale' : 'service'
+        itemType: isResale ? 'resale' : 'service',
+        metaAiResponse: newItemMetaAi || 'Ask'
       };
       const newItems = [...(categoryDoc.items || []), newItem];
       await categoryService.updateCategory(catId, { items: newItems });
@@ -322,6 +363,7 @@ export default function ItemsManager() {
       setNewItemPrice("");
       setNewItemCost("");
       setNewItemQty("");
+      setNewItemMetaAi("Ask");
       triggerSheetSync(nextCategories);
     } catch (error) {
       console.error(error);
@@ -341,7 +383,8 @@ export default function ItemsManager() {
         price: Number(editingPrice) || 0,
         cost: isResale ? (Number(editingCost) || 0) : 0,
         qty: Number(editingQty) || 0,
-        itemType: isResale ? 'resale' : 'service'
+        itemType: isResale ? 'resale' : 'service',
+        metaAiResponse: editingMetaAi
       };
 
       await categoryService.updateCategory(catId, { items: newItems });
@@ -354,6 +397,32 @@ export default function ItemsManager() {
     } catch (error) {
       console.error(error);
       notify.error("Failed to update item");
+    }
+  };
+
+  const handleMetaAiModeChange = async (catId, itemIndex, nextMode) => {
+    const categoryDoc = categories.find(c => c.id === catId);
+    if (!categoryDoc) return;
+    const prevCategories = categories;
+    const newItems = [...(categoryDoc.items || [])];
+    if (!newItems[itemIndex]) return;
+
+    newItems[itemIndex] = {
+      ...newItems[itemIndex],
+      metaAiResponse: nextMode
+    };
+
+    const nextCategories = categories.map(c => c.id === catId ? { ...c, items: newItems } : c);
+    setCategories(nextCategories);
+
+    try {
+      await categoryService.updateCategory(catId, { items: newItems });
+      notify.success(`Meta AI Response set to "${nextMode}"`, { id: 'meta-ai-toggle' });
+      triggerSheetSync(nextCategories);
+    } catch (error) {
+      console.error(error);
+      setCategories(prevCategories);
+      notify.error("Failed to update Meta AI Response setting");
     }
   };
 
@@ -969,6 +1038,15 @@ export default function ItemsManager() {
 
                       {/* Items List (Droppable) */}
                       <div className="p-3">
+                        {(cat.items || []).length > 0 && (
+                          <div className="hidden sm:flex items-center justify-between px-3 pb-1.5 mb-1.5 border-b border-slate-800/70 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                            <span className="pl-6">Service / Product</span>
+                            <div className="flex items-center gap-4 pr-16">
+                              <span className="w-28 text-center">Meta AI Response</span>
+                              <span className="w-20 text-right">Price</span>
+                            </div>
+                          </div>
+                        )}
                         <Droppable droppableId={cat.id}>
                           {(provided) => (
                             <div
@@ -1046,6 +1124,10 @@ export default function ItemsManager() {
                                                 placeholder="Selling Price"
                                                 className="bg-[#071326] text-xs text-emerald-400 font-mono font-bold px-2 py-1.5 rounded-lg border border-slate-700 focus:border-emerald-500 outline-none w-20 text-right"
                                               />
+                                              <MetaAiPillSelector
+                                                value={editingMetaAi}
+                                                onChange={setEditingMetaAi}
+                                              />
                                             </div>
                                           </div>
                                         ) : (
@@ -1056,8 +1138,17 @@ export default function ItemsManager() {
                                               </span>
                                             </div>
 
-                                            {/* Metrics: Qty, (Resale Cost only), Price */}
-                                            <div className="flex items-center gap-3">
+                                            {/* Metrics: Meta AI Pill, Qty, (Resale Cost only), Price */}
+                                            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+                                              {/* Meta AI Response Pill */}
+                                              <div className="flex items-center gap-1.5">
+                                                <span className="text-[10px] text-slate-500 font-bold sm:hidden">Meta AI:</span>
+                                                <MetaAiPillSelector
+                                                  value={resolveMetaAiMode(item)}
+                                                  onChange={(mode) => handleMetaAiModeChange(cat.id, origIdx, mode)}
+                                                />
+                                              </div>
+
                                               {/* Qty Pill */}
                                               {item.qty !== undefined && Number(item.qty) > 0 && (
                                                 <span className="text-[10px] font-mono font-bold text-sky-400 bg-sky-500/10 border border-sky-500/20 px-2 py-0.5 rounded-md">
@@ -1073,7 +1164,7 @@ export default function ItemsManager() {
                                               )}
 
                                               {/* Selling Price Pill */}
-                                              <span className="text-xs font-mono font-black text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-lg">
+                                              <span className="text-xs font-mono font-black text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-lg min-w-[78px] text-right">
                                                 Rs {priceVal.toFixed(2)}
                                               </span>
 
@@ -1115,6 +1206,7 @@ export default function ItemsManager() {
                                                   setEditingPrice(item.price);
                                                   setEditingCost(isResaleItem && item.cost !== undefined ? item.cost : "");
                                                   setEditingQty(item.qty !== undefined ? item.qty : "");
+                                                  setEditingMetaAi(resolveMetaAiMode(item));
                                                 }}
                                                 className="p-1.5 text-slate-400 hover:text-sky-300 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
                                                 title="Edit Item"
@@ -1175,6 +1267,10 @@ export default function ItemsManager() {
                                 value={newItemPrice}
                                 onChange={(e) => setNewItemPrice(e.target.value)}
                                 className="bg-[#071326] text-xs text-emerald-400 font-mono font-bold px-2 py-1.5 rounded-lg border border-slate-700 focus:border-emerald-500 outline-none w-20 text-right"
+                              />
+                              <MetaAiPillSelector
+                                value={newItemMetaAi}
+                                onChange={setNewItemMetaAi}
                               />
                               <button
                                 onClick={() => handleAddNewItem(cat.id)}

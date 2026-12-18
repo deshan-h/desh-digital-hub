@@ -2,15 +2,12 @@
  * DESH Digital Hub -> Google Sheets Auto-Sync Web App
  * Spreadsheet path: Meta AI - DESH Digital Hub / 01_Services_and_Pricing / DESH_Services_and_Prices
  *
- * SETUP:
- * 1. Open DESH_Services_and_Prices in Google Sheets.
- * 2. Click Extensions -> Apps Script.
- * 3. Paste this entire file into Code.gs and Save.
- * 4. Click Deploy -> New deployment -> Web app:
- *    - Description: DESH Hub Price Sync
- *    - Execute as: Me
- *    - Who has access: Anyone
- * 5. Copy the Web App URL (/exec) into your project's .env as VITE_GSHEET_SYNC_URL.
+ * SETUP / UPDATE:
+ * 1. Open DESH_Services_and_Prices in Google Sheets -> Extensions -> Apps Script.
+ * 2. Paste this entire file into Code.gs and Save.
+ * 3. First time: Deploy -> New deployment -> Web app (Execute as: Me, Who has access: Anyone).
+ *    Updating existing deployment: Deploy -> Manage deployments -> Edit (pencil) -> Version: New version -> Deploy.
+ *    (Keeping existing deployment keeps your exact same /exec URL in .env!)
  */
 
 const DEFAULT_SYNC_SECRET = 'desh_sheet_sync_2026';
@@ -73,7 +70,7 @@ function doPost(e) {
       'Type',
       'Price_LKR',
       'Price_Display',
-      'Status',
+      'Meta_AI_Response',
       'Updated_At'
     ];
 
@@ -87,7 +84,8 @@ function doPost(e) {
     // Clear existing rows below header so deleted/renamed items never leave stale prices
     const lastRow = sheet.getLastRow();
     if (lastRow > 1) {
-      sheet.getRange(2, 1, lastRow - 1, headers.length).clearContent();
+      const clearCols = Math.max(sheet.getLastColumn(), headers.length);
+      sheet.getRange(2, 1, lastRow - 1, clearCols).clearContent().setBackground(null).setFontColor('#0f172a');
     }
 
     const nowFormatted = Utilities.formatDate(
@@ -97,16 +95,32 @@ function doPost(e) {
     );
 
     if (items.length > 0) {
+      const aiBgColors = [];
+      const aiFontColors = [];
+
       const rows = items.map(function (item) {
         const priceNum = Number(item.price || 0);
+        const aiMode = item.metaAiResponse || item.status || 'Ask';
+
+        if (aiMode === 'On') {
+          aiBgColors.push(['#dcfce7']);
+          aiFontColors.push(['#166534']);
+        } else if (aiMode === 'Ask') {
+          aiBgColors.push(['#fef3c7']);
+          aiFontColors.push(['#92400e']);
+        } else {
+          aiBgColors.push(['#ffe4e6']);
+          aiFontColors.push(['#9f1239']);
+        }
+
         return [
           String(item.id || ''),
           String(item.category || 'General'),
           String(item.name || ''),
           String(item.type || 'Service'),
           priceNum,
-          String(item.priceDisplay || (priceNum > 0 ? 'Rs. ' + priceNum : 'Custom Quote')),
-          String(item.status || (priceNum > 0 ? 'Active' : 'Custom Quote')),
+          String(item.priceDisplay || (priceNum > 0 ? 'Rs. ' + priceNum : 'Ask Details / Custom Quote')),
+          String(aiMode),
           nowFormatted
         ];
       });
@@ -114,6 +128,11 @@ function doPost(e) {
       const dataRange = sheet.getRange(2, 1, rows.length, headers.length);
       dataRange.setValues(rows);
       sheet.getRange(2, 5, rows.length, 1).setNumberFormat('#,##0');
+      sheet.getRange(2, 7, rows.length, 1)
+        .setBackgrounds(aiBgColors)
+        .setFontColors(aiFontColors)
+        .setFontWeight('bold')
+        .setHorizontalAlignment('center');
     }
 
     // 2. Update Sync_Status metadata tab
@@ -123,14 +142,20 @@ function doPost(e) {
     }
     const serviceCount = items.filter(function (i) { return i.type === 'Service'; }).length;
     const resaleCount = items.filter(function (i) { return i.type === 'Resale Product'; }).length;
+    const aiOnCount = items.filter(function (i) { return i.metaAiResponse === 'On'; }).length;
+    const aiAskCount = items.filter(function (i) { return (i.metaAiResponse || 'Ask') === 'Ask'; }).length;
+    const aiOffCount = items.filter(function (i) { return i.metaAiResponse === 'Off'; }).length;
 
     statusSheet.clear();
-    statusSheet.getRange(1, 1, 5, 2).setValues([
+    statusSheet.getRange(1, 1, 8, 2).setValues([
       ['Metric', 'Value'],
       ['Last Synced (SL Time)', nowFormatted],
       ['Total Synced Items', items.length],
       ['Services Count', serviceCount],
-      ['Resale Products Count', resaleCount]
+      ['Resale Products Count', resaleCount],
+      ['Meta AI: On (Direct Price)', aiOnCount],
+      ['Meta AI: Ask (Custom Quote)', aiAskCount],
+      ['Meta AI: Off (Disabled)', aiOffCount]
     ]);
     statusSheet.getRange(1, 1, 1, 2)
       .setFontWeight('bold')
