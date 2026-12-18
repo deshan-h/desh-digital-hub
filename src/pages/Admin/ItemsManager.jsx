@@ -1,5 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { categoryService } from '../../services/supabaseService';
+import {
+  syncCatalogToGoogleSheet,
+  isGoogleSheetSyncConfigured,
+  getLastGoogleSheetSync
+} from '../../services/googleSheetSync';
 import { notify } from '../../utils/toast';
 import DeleteConfirmModal from '../../components/DeleteConfirmModal';
 import { 
@@ -11,13 +16,11 @@ import {
   X, 
   Printer, 
   Layers, 
-  FileText, 
   Image as ImageIcon, 
   Download, 
   Code, 
   Settings, 
   Package, 
-  FileDown, 
   ArrowUp, 
   ArrowDown, 
   HelpCircle, 
@@ -27,7 +30,8 @@ import {
   TrendingUp,
   Sparkles,
   Boxes,
-  RotateCcw
+  RotateCcw,
+  RefreshCw
 } from 'lucide-react';
 
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
@@ -42,6 +46,8 @@ import {
   FcCommandLine, 
   FcSettings 
 } from 'react-icons/fc';
+import { SiGooglesheets } from 'react-icons/si';
+import { BsFiletypeCsv, BsFiletypePdf } from 'react-icons/bs';
 
 const ICON_MAP = {
   'Package': FcPackage,
@@ -116,6 +122,38 @@ export default function ItemsManager() {
   // Selection & Search Filter
   const [selectedCatId, setSelectedCatId] = useState('ALL'); // 'ALL' or specific category id
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Google Sheet Auto-Sync Status (WhatsApp Meta AI Knowledge Source)
+  const [sheetSyncStatus, setSheetSyncStatus] = useState('idle'); // 'idle' | 'syncing' | 'synced' | 'error'
+  const [lastSheetSync, setLastSheetSync] = useState(() => getLastGoogleSheetSync());
+
+  const triggerSheetSync = async (nextCategories, { manual = false } = {}) => {
+    if (!isGoogleSheetSyncConfigured()) {
+      if (manual) {
+        notify.error('Google Sheet URL not set! Add VITE_GSHEET_SYNC_URL to .env first.');
+      }
+      return;
+    }
+
+    setSheetSyncStatus('syncing');
+    try {
+      const res = await syncCatalogToGoogleSheet(nextCategories);
+      if (res?.ok) {
+        setSheetSyncStatus('synced');
+        setLastSheetSync(res.syncedAt);
+        notify.success(
+          manual
+            ? `Synced ${res.count} items to Google Sheet!`
+            : `Google Sheet auto-synced (${res.count} items)`,
+          { id: 'gsheet-sync' }
+        );
+      }
+    } catch (err) {
+      console.error('Google Sheet sync failed:', err);
+      setSheetSyncStatus('error');
+      notify.error('Saved to database, but Google Sheet sync failed.');
+    }
+  };
 
   // Item Edit State
   const [editingItem, setEditingItem] = useState(null); // { catId, itemIndex, item }
@@ -276,13 +314,15 @@ export default function ItemsManager() {
       const newItems = [...(categoryDoc.items || []), newItem];
       await categoryService.updateCategory(catId, { items: newItems });
       
-      setCategories(categories.map(c => c.id === catId ? { ...c, items: newItems } : c));
+      const nextCategories = categories.map(c => c.id === catId ? { ...c, items: newItems } : c);
+      setCategories(nextCategories);
       notify.success(isResale ? "Resale item added successfully!" : "Service added successfully!");
       setNewItemMode(null);
       setNewItemName("");
       setNewItemPrice("");
       setNewItemCost("");
       setNewItemQty("");
+      triggerSheetSync(nextCategories);
     } catch (error) {
       console.error(error);
       notify.error("Failed to add item");
@@ -306,9 +346,11 @@ export default function ItemsManager() {
 
       await categoryService.updateCategory(catId, { items: newItems });
       
-      setCategories(categories.map(c => c.id === catId ? { ...c, items: newItems } : c));
+      const nextCategories = categories.map(c => c.id === catId ? { ...c, items: newItems } : c);
+      setCategories(nextCategories);
       notify.success(isResale ? "Resale item updated successfully!" : "Service updated successfully!");
       setEditingItem(null);
+      triggerSheetSync(nextCategories);
     } catch (error) {
       console.error(error);
       notify.error("Failed to update item");
@@ -327,8 +369,10 @@ export default function ItemsManager() {
       const newItems = categoryDoc.items.filter((_, idx) => idx !== itemIndex);
       
       await categoryService.updateCategory(catId, { items: newItems });
-      setCategories(categories.map(c => c.id === catId ? { ...c, items: newItems } : c));
+      const nextCategories = categories.map(c => c.id === catId ? { ...c, items: newItems } : c);
+      setCategories(nextCategories);
       notify.success("Item deleted successfully!");
+      triggerSheetSync(nextCategories);
     } catch (error) {
       console.error(error);
       notify.error("Failed to delete item");
@@ -351,10 +395,12 @@ export default function ItemsManager() {
         order: newOrder
       };
       const created = await categoryService.createCategory(newCat);
-      setCategories([...categories, { id: created.id, ...newCat }]);
+      const nextCategories = [...categories, { id: created.id, ...newCat }];
+      setCategories(nextCategories);
       notify.success("Category added successfully!");
       setNewCatName("");
       setIsAddingCategory(false);
+      triggerSheetSync(nextCategories);
     } catch (error) {
       console.error(error);
       notify.error("Failed to add category");
@@ -365,9 +411,11 @@ export default function ItemsManager() {
     if (!editCatName.trim()) return;
     try {
       await categoryService.updateCategory(catId, { category: editCatName.trim(), icon: editCatIcon });
-      setCategories(categories.map(c => c.id === catId ? { ...c, category: editCatName.trim(), icon: editCatIcon } : c));
+      const nextCategories = categories.map(c => c.id === catId ? { ...c, category: editCatName.trim(), icon: editCatIcon } : c);
+      setCategories(nextCategories);
       notify.success("Category updated successfully!");
       setEditingCategory(null);
+      triggerSheetSync(nextCategories);
     } catch (error) {
       console.error(error);
       notify.error("Failed to update category");
@@ -378,8 +426,10 @@ export default function ItemsManager() {
     if (!catToDelete) return;
     try {
       await categoryService.deleteCategory(catToDelete);
-      setCategories(categories.filter(c => c.id !== catToDelete));
+      const nextCategories = categories.filter(c => c.id !== catToDelete);
+      setCategories(nextCategories);
       notify.success("Category deleted successfully!");
+      triggerSheetSync(nextCategories);
     } catch (error) {
       console.error(error);
       notify.error("Failed to delete category");
@@ -401,6 +451,7 @@ export default function ItemsManager() {
         return categoryService.updateCategory(cat.id, { order: idx });
       }));
       setCategories(newCategories);
+      triggerSheetSync(newCategories);
     } catch (error) {
       console.error(error);
       notify.error("Failed to reorder categories");
@@ -432,10 +483,12 @@ export default function ItemsManager() {
     const [movedItem] = newItems.splice(origSrcIdx, 1);
     newItems.splice(origDestIdx, 0, movedItem);
     
-    setCategories(categories.map(c => c.id === catId ? { ...c, items: newItems } : c));
+    const nextCategories = categories.map(c => c.id === catId ? { ...c, items: newItems } : c);
+    setCategories(nextCategories);
     
     try {
       await categoryService.updateCategory(catId, { items: newItems });
+      triggerSheetSync(nextCategories);
     } catch (error) {
       console.error(error);
       notify.error("Failed to save reordered items");
@@ -593,12 +646,39 @@ export default function ItemsManager() {
           )}
 
           <button 
+            type="button"
+            onClick={() => triggerSheetSync(categories, { manual: true })}
+            disabled={sheetSyncStatus === 'syncing' || loading}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-sm disabled:opacity-50 ${
+              sheetSyncStatus === 'error'
+                ? 'bg-rose-500/15 text-rose-300 border-rose-500/30 hover:bg-rose-500/25'
+                : sheetSyncStatus === 'synced' || (isGoogleSheetSyncConfigured() && lastSheetSync)
+                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25'
+                  : 'bg-sky-500/10 text-sky-300 border-sky-500/30 hover:bg-sky-500/20'
+            }`}
+            title={
+              isGoogleSheetSyncConfigured()
+                ? (lastSheetSync ? `Sync with Meta AI Google Sheet (Last synced: ${lastSheetSync})` : 'Sync prices to Google Sheet')
+                : 'Configure VITE_GSHEET_SYNC_URL in .env to enable Google Sheet auto-sync'
+            }
+          >
+            {sheetSyncStatus === 'syncing' ? (
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <SiGooglesheets className="w-3.5 h-3.5 text-[#34A853]" />
+            )}
+            <span className="hidden md:inline">
+              {sheetSyncStatus === 'syncing' ? 'Syncing' : 'Sync'}
+            </span>
+          </button>
+
+          <button 
             onClick={handleExportCSV}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-bold border border-slate-700/80 transition-all cursor-pointer shadow-sm"
             title="Export CSV"
           >
-            <FileText className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Export CSV</span>
+            <BsFiletypeCsv className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="hidden md:inline">CSV</span>
           </button>
 
           <button 
@@ -606,16 +686,17 @@ export default function ItemsManager() {
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-bold transition-all cursor-pointer shadow-sm"
             title="Export PDF Price Sheet"
           >
-            <FileDown className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Price Sheet</span>
+            <BsFiletypePdf className="w-3.5 h-3.5 text-rose-400" />
+            <span className="hidden md:inline">PDF</span>
           </button>
 
           <button 
             onClick={() => setIsAddingCategory(true)}
             className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black shadow-md shadow-emerald-500/20 transition-all cursor-pointer"
+            title="Add Category"
           >
             <Plus className="w-3.5 h-3.5 stroke-[3]" />
-            <span>Add Category</span>
+            <span>Add</span>
           </button>
         </div>
 
