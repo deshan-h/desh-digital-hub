@@ -1,10 +1,12 @@
 import { useEffect, lazy, Suspense } from 'react';
+import { useLocation } from 'react-router-dom';
 import MainLayout from '../layouts/MainLayout';
 import Hero from '../components/home/Hero';
 import { visitTracker } from '../services/visitTracker';
 
 const OnlinePortfolioGallery = lazy(() => import('../components/home/OnlinePortfolioGallery'));
 const OnlineServices = lazy(() => import('../components/home/OnlineServices'));
+const SoftwareProjectsShowcase = lazy(() => import('../components/home/SoftwareProjectsShowcase'));
 const Services = lazy(() => import('../components/home/Services'));
 const SocialChannels = lazy(() => import('../components/home/SocialChannels'));
 const WorkingHoursAndLocation = lazy(() => import('../components/home/WorkingHoursAndLocation'));
@@ -12,9 +14,21 @@ const About = lazy(() => import('../components/home/About'));
 const QuickInquiry = lazy(() => import('../components/home/QuickInquiry'));
 
 export default function Home() {
+  const { hash } = useLocation();
+
   useEffect(() => {
     visitTracker.recordVisit();
   }, []);
+
+  useEffect(() => {
+    if (!hash) return;
+    const id = hash.replace('#', '');
+    const timer = setTimeout(() => {
+      const el = document.getElementById(id);
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [hash]);
 
   return (
     <MainLayout>
@@ -49,7 +63,10 @@ export default function Home() {
           {/* 2. 100% Online Services Grid (Remote Applications, Design, Courier Print & Remote Support) */}
           <OnlineServices />
 
-          {/* 3. Services Showcase (In-store & General) */}
+          {/* 3. Apps & Websites Portfolio Showcase */}
+          <SoftwareProjectsShowcase mode="home" />
+
+          {/* 4. Services Showcase (In-store & General) */}
           <Services />
 
           {/* 2. Digital Community & EduHub Showcase (YouTube, TikTok, EduHub) */}

@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, X, Lock, ChevronRight, Phone, Sparkles } from 'lucide-react';
 import BannerCarousel from '../home/BannerCarousel';
 import WhatsAppIcon from './WhatsAppIcon';
@@ -28,10 +28,23 @@ export default function Navbar() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isPromotionsModalOpen]);
 
+  const location = useLocation();
+  const navigate = useNavigate();
+
   const handleNavLinkClick = (e, item) => {
+    if (item.to) {
+      e.preventDefault();
+      navigate(item.to);
+      setIsMobileMenuOpen(false);
+      return;
+    }
     if (item.label === 'ප්‍රවර්ධන' || item.href === '#promotions') {
       e.preventDefault();
       setIsPromotionsModalOpen(true);
+      setIsMobileMenuOpen(false);
+    } else if (item.href?.startsWith('#') && location.pathname !== '/') {
+      e.preventDefault();
+      navigate(`/${item.href}`);
       setIsMobileMenuOpen(false);
     } else {
       setIsMobileMenuOpen(false);
@@ -42,6 +55,7 @@ export default function Navbar() {
     { label: 'මුල් පිටුව', href: '#home' },
     { label: 'සාම්පල', href: '#our-works' },
     { label: 'ඔන්ලයින් සේවා', href: '#online-services' },
+    { label: 'App Store', to: '/store' },
     { label: 'සේවාවන්', href: '#services' },
     { label: 'ප්‍රවර්ධන', href: '#promotions' },
     { label: 'අප ගැන', href: '#about' },
@@ -84,9 +98,13 @@ export default function Navbar() {
               {navLinks.map((item) => (
                 <a 
                   key={item.label}
-                  href={item.href} 
+                  href={item.to || item.href} 
                   onClick={(e) => handleNavLinkClick(e, item)}
-                  className="group relative px-3.5 py-2 text-xs font-bold text-slate-300 hover:text-white transition-all duration-200 rounded-xl hover:bg-white/[0.06] cursor-pointer"
+                  className={`group relative px-3.5 py-2 text-xs font-bold transition-all duration-200 rounded-xl hover:bg-white/[0.06] cursor-pointer ${
+                    item.to && location.pathname === item.to
+                      ? 'text-sky-300 bg-white/[0.06]'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
                 >
                   <span className="relative z-10 tracking-wide">{item.label}</span>
                   {/* Sleek Neon Glow Indicator on Hover */}
@@ -155,9 +173,13 @@ export default function Navbar() {
             {navLinks.map((item) => (
               <a 
                 key={item.label}
-                href={item.href} 
+                href={item.to || item.href} 
                 onClick={(e) => handleNavLinkClick(e, item)}
-                className="flex items-center justify-between text-sm font-semibold text-slate-300 hover:text-sky-300 border-b border-white/5 pb-2 transition-colors cursor-pointer"
+                className={`flex items-center justify-between text-sm font-semibold border-b border-white/5 pb-2 transition-colors cursor-pointer ${
+                  item.to && location.pathname === item.to
+                    ? 'text-sky-300'
+                    : 'text-slate-300 hover:text-sky-300'
+                }`}
               >
                 <span>{item.label}</span>
                 <ChevronRight className="w-4 h-4 text-slate-500" />

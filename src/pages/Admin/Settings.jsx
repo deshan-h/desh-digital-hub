@@ -8,6 +8,8 @@ import { DEFAULT_SERVICES } from '../../components/home/Services';
 import { SAMPLE_WORKS } from '../../components/home/OnlinePortfolioGallery';
 import { notify } from '../../utils/toast';
 import { BannerEditModal, WorkersAiModal, ServiceEditModal, WorkEditModal } from './SettingsComponents';
+import SettingsProjectsTab from './SettingsProjectsTab';
+import { getCachedStoreApps } from '../../constants/projectsData';
 import { 
   Save, 
   Plus, 
@@ -36,7 +38,8 @@ import {
   Layers,
   Palette,
   ChevronUp,
-  ChevronDown
+  ChevronDown,
+  Store
 } from 'lucide-react';
 import Loader from '../../components/Loader';
 
@@ -214,6 +217,9 @@ export default function Settings({ isAdmin }) {
   const [editingWork, setEditingWork] = useState(null);
   const [editWorkImageMode, setEditWorkImageMode] = useState('file');
   const [editWorkUploading, setEditWorkUploading] = useState(false);
+
+  // 5. DESH APP STORE COUNT
+  const [projectsCount, setProjectsCount] = useState(() => getCachedStoreApps().length);
 
   useEffect(() => {
     fetchInitialSettings();
@@ -910,6 +916,13 @@ export default function Settings({ isAdmin }) {
       icon: Layers,
       count: worksList.length,
       badgeColor: 'text-indigo-400'
+    },
+    {
+      id: 'software-projects',
+      label: 'DESH App Store',
+      icon: Store,
+      count: projectsCount,
+      badgeColor: 'text-sky-400'
     },
     {
       id: 'storage',
@@ -2352,6 +2365,13 @@ export default function Settings({ isAdmin }) {
             />
 
           </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 4: SOFTWARE, APPS & WEB PROJECTS PORTFOLIO           */}
+        {/* ======================================================== */}
+        {activeTab === 'software-projects' && (
+          <SettingsProjectsTab onCountChange={setProjectsCount} />
         )}
 
         {/* ======================================================== */}
