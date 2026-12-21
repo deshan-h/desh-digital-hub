@@ -108,6 +108,7 @@ export const posCategories = pgTable('pos_categories', {
   category: text('category').notNull(),
   icon: text('icon'),
   items: jsonb('items').default([]),
+  order: integer('order').default(999).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow()
 });
 

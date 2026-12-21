@@ -522,7 +522,7 @@ export const categoryService = {
       async () => {
         const { data, error } = await supabase
           .from('pos_categories')
-          .select('id, category, icon, items, created_at');
+          .select('*');
 
         if (error) throw error;
         return (data || []).map(cat => ({
@@ -530,7 +530,7 @@ export const categoryService = {
           category: cat.category,
           icon: cat.icon || 'Package',
           items: cat.items || [],
-          order: cat.order,
+          order: cat.order ?? 999,
           timestamp: cat.created_at
         }));
       },
@@ -539,11 +539,19 @@ export const categoryService = {
   },
 
   async createCategory({ category, icon = 'Package', items = [], order = 999 }) {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('pos_categories')
       .insert({ category, icon, items, order })
       .select()
       .single();
+
+    if (error && (error.code === 'PGRST204' || String(error.message || '').includes("'order'"))) {
+      ({ data, error } = await supabase
+        .from('pos_categories')
+        .insert({ category, icon, items })
+        .select()
+        .single());
+    }
 
     if (error) throw error;
     invalidateCache('categories:');
@@ -551,12 +559,27 @@ export const categoryService = {
   },
 
   async updateCategory(id, updates) {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('pos_categories')
       .update(updates)
       .eq('id', id)
       .select()
       .single();
+
+    if (error && updates && 'order' in updates && (error.code === 'PGRST204' || String(error.message || '').includes("'order'"))) {
+      const rest = { ...updates };
+      delete rest.order;
+      if (Object.keys(rest).length === 0) {
+        invalidateCache('categories:');
+        return { id, ...updates };
+      }
+      ({ data, error } = await supabase
+        .from('pos_categories')
+        .update(rest)
+        .eq('id', id)
+        .select()
+        .single());
+    }
 
     if (error) throw error;
     invalidateCache('categories:');
