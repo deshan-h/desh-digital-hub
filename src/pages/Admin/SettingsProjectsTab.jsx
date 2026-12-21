@@ -56,6 +56,13 @@ const EMPTY_APP_DRAFT = {
   active: true
 };
 
+const INPUT_CLASS =
+  'w-full px-3 py-2 rounded-lg bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-xs text-[#F8FAFC] placeholder:text-[#64748B] outline-none transition-colors duration-150';
+const SECONDARY_BTN_CLASS =
+  'inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[#F8FAFC] text-xs font-medium transition-colors duration-150 cursor-pointer disabled:opacity-50';
+const PRIMARY_BTN_CLASS =
+  'inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] text-white text-xs font-semibold transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+
 /**
  * Shared image uploader helper: tries Cloudflare R2 first, falls back to compressed WebP Data URL.
  */
@@ -290,23 +297,23 @@ export default function SettingsProjectsTab({ onCountChange }) {
   };
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-200">
+    <div className="space-y-4 animate-in fade-in duration-150">
       {/* Top Store Header */}
-      <div className="bg-[#071326] border border-slate-800/80 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400 shrink-0">
+          <div className="w-10 h-10 rounded-lg bg-[#1A2234] border border-[#2A354D] flex items-center justify-center text-[#60A5FA] shrink-0">
             <Store className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
+            <h3 className="text-sm sm:text-base font-bold text-[#F8FAFC] flex items-center gap-2 flex-wrap">
               <span>DESH App Store Manager</span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#3B82F6]/15 text-[#60A5FA] border border-[#3B82F6]/40">
                 {apps.length} Apps
               </span>
             </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-[#94A3B8] mt-0.5">
               Manage DocNook, EduHub, DESH Orbit and new apps displayed on the Home storefront &{' '}
-              <span className="font-mono text-sky-400">/store</span>.
+              <span className="font-mono text-[#60A5FA]">/store</span>.
             </p>
           </div>
         </div>
@@ -316,17 +323,17 @@ export default function SettingsProjectsTab({ onCountChange }) {
             type="button"
             onClick={handleResetDefaults}
             disabled={saving}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+            className={SECONDARY_BTN_CLASS}
             title="Restore DocNook, EduHub & DESH Orbit defaults"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-3.5 h-3.5 text-[#94A3B8]" />
             <span>Defaults</span>
           </button>
 
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-400 hover:from-sky-400 hover:to-cyan-300 text-slate-950 text-xs font-black transition-all shadow-lg cursor-pointer"
+            className={PRIMARY_BTN_CLASS}
           >
             <Plus className="w-4 h-4" />
             <span>Add App</span>
@@ -335,17 +342,18 @@ export default function SettingsProjectsTab({ onCountChange }) {
       </div>
 
       {/* Store Apps Grid */}
-      <div className="bg-[#071326] border border-slate-800/80 rounded-2xl p-4 sm:p-5 shadow-xl">
+      <div className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] p-4 sm:p-5">
         {apps.length === 0 ? (
-          <div className="py-12 text-center space-y-3">
-            <Store className="w-10 h-10 text-slate-600 mx-auto" />
-            <p className="text-sm font-bold text-slate-300">No apps listed in DESH App Store yet.</p>
+          <div className="py-12 text-center space-y-3 border border-dashed border-[#2A354D] rounded-[12px] bg-[#0F1521]">
+            <Store className="w-10 h-10 text-[#64748B] mx-auto" />
+            <p className="text-sm font-semibold text-[#CBD5E1]">No apps listed in DESH App Store yet.</p>
             <button
               type="button"
               onClick={openCreateModal}
-              className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black cursor-pointer"
+              className={PRIMARY_BTN_CLASS}
             >
-              + Add First App
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add First App</span>
             </button>
           </div>
         ) : (
@@ -353,29 +361,29 @@ export default function SettingsProjectsTab({ onCountChange }) {
             {apps.map((app, idx) => (
               <div
                 key={app.id || idx}
-                className={`rounded-2xl border p-3.5 flex flex-col justify-between space-y-3 transition-all ${
+                className={`rounded-[12px] border p-3.5 flex flex-col justify-between space-y-3 transition-colors duration-150 bg-[#0F1521] ${
                   app.active !== false
-                    ? 'bg-slate-950/85 border-slate-800 hover:border-sky-500/40'
-                    : 'bg-slate-950/40 border-slate-800/40 opacity-60'
+                    ? 'border-[#1E293B] hover:border-[#2A354D]'
+                    : 'border-[#1E293B]/60 opacity-60'
                 }`}
               >
                 <div className="space-y-2.5">
-                  <div className="relative aspect-video rounded-xl overflow-hidden bg-slate-900 border border-slate-800">
+                  <div className="relative aspect-video rounded-lg overflow-hidden bg-[#141B2A] border border-[#1F2A3F]">
                     <img
                       src={app.image}
                       alt={app.title}
                       className="w-full h-full object-cover"
                     />
                     <div className="absolute top-2 left-2 flex items-center gap-1.5">
-                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-black/75 text-sky-300 border border-white/15">
+                      <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-[#0B0F17]/90 text-[#60A5FA] border border-[#1F2A3F]">
                         #{idx + 1}
                       </span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-black/75 text-cyan-300 border border-white/15">
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#0B0F17]/90 text-[#CBD5E1] border border-[#1F2A3F]">
                         {app.platform}
                       </span>
                     </div>
                     {app.featured && (
-                      <span className="absolute top-2 right-2 text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/25 text-amber-300 border border-amber-400/40 flex items-center gap-1">
+                      <span className="absolute top-2 right-2 text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1">
                         <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
                         <span>Home</span>
                       </span>
@@ -384,15 +392,15 @@ export default function SettingsProjectsTab({ onCountChange }) {
 
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <h4 className="text-sm font-black text-white truncate">{app.title}</h4>
-                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-emerald-300 border border-slate-800">
+                      <h4 className="text-sm font-bold text-[#F8FAFC] truncate">{app.title}</h4>
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#141B2A] text-emerald-400 border border-[#1F2A3F] shrink-0">
                         {app.version || 'Latest'}
                       </span>
                     </div>
                     {app.subtitle && (
-                      <p className="text-[11px] text-sky-400 font-semibold truncate">{app.subtitle}</p>
+                      <p className="text-[11px] text-[#60A5FA] font-medium truncate mt-0.5">{app.subtitle}</p>
                     )}
-                    <p className="text-xs text-slate-400 line-clamp-2 mt-1 leading-relaxed">
+                    <p className="text-xs text-[#94A3B8] line-clamp-2 mt-1 leading-relaxed">
                       {app.description}
                     </p>
                   </div>
@@ -401,13 +409,13 @@ export default function SettingsProjectsTab({ onCountChange }) {
                     {(app.highlights || []).slice(0, 3).map((t) => (
                       <span
                         key={t}
-                        className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-800"
+                        className="text-[10px] px-2 py-0.5 rounded bg-[#141B2A] text-[#CBD5E1] border border-[#1F2A3F]"
                       >
                         {t}
                       </span>
                     ))}
                     {app.appUrl && (
-                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 flex items-center gap-1">
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#3B82F6]/15 text-[#60A5FA] border border-[#3B82F6]/40 flex items-center gap-1">
                         {app.actionType === 'download' ? <Download className="w-2.5 h-2.5" /> : <ExternalLink className="w-2.5 h-2.5" />}
                         <span>{app.actionType === 'download' ? 'Installer' : 'Web Link'}</span>
                       </span>
@@ -416,13 +424,13 @@ export default function SettingsProjectsTab({ onCountChange }) {
                 </div>
 
                 {/* Card Footer Controls */}
-                <div className="pt-2.5 border-t border-slate-800/80 flex items-center justify-between gap-1.5">
+                <div className="pt-2.5 border-t border-[#1E293B] flex items-center justify-between gap-1.5">
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => handleMove(idx, -1)}
                       disabled={idx === 0 || saving}
-                      className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 disabled:opacity-30 cursor-pointer"
+                      className="p-1.5 rounded-lg bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[#CBD5E1] disabled:opacity-30 cursor-pointer"
                       title="Move Up"
                     >
                       <ArrowUp className="w-3.5 h-3.5" />
@@ -431,7 +439,7 @@ export default function SettingsProjectsTab({ onCountChange }) {
                       type="button"
                       onClick={() => handleMove(idx, 1)}
                       disabled={idx === apps.length - 1 || saving}
-                      className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 disabled:opacity-30 cursor-pointer"
+                      className="p-1.5 rounded-lg bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[#CBD5E1] disabled:opacity-30 cursor-pointer"
                       title="Move Down"
                     >
                       <ArrowDown className="w-3.5 h-3.5" />
@@ -440,10 +448,10 @@ export default function SettingsProjectsTab({ onCountChange }) {
                       type="button"
                       onClick={() => handleToggleFlag(idx, 'featured', 'Home featured status')}
                       disabled={saving}
-                      className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
+                      className={`p-1.5 rounded-lg border cursor-pointer transition-colors ${
                         app.featured
-                          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                          : 'bg-slate-900 text-slate-500 hover:text-amber-300'
+                          ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                          : 'bg-[#1A2234] border-[#2A354D] text-[#64748B] hover:text-amber-300'
                       }`}
                       title={app.featured ? 'Featured on Home (click to unfeature)' : 'Feature on Home'}
                     >
@@ -453,10 +461,10 @@ export default function SettingsProjectsTab({ onCountChange }) {
                       type="button"
                       onClick={() => handleToggleFlag(idx, 'active', 'Visibility')}
                       disabled={saving}
-                      className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
+                      className={`p-1.5 rounded-lg border cursor-pointer transition-colors ${
                         app.active !== false
-                          ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                          : 'bg-slate-900 text-slate-500'
+                          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+                          : 'bg-[#1A2234] border-[#2A354D] text-[#64748B] hover:text-[#CBD5E1]'
                       }`}
                       title={app.active !== false ? 'Visible (click to hide)' : 'Hidden (click to show)'}
                     >
@@ -470,7 +478,7 @@ export default function SettingsProjectsTab({ onCountChange }) {
                         href={app.appUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="p-1.5 rounded-lg bg-slate-900 hover:bg-sky-600/20 text-sky-400 cursor-pointer"
+                        className="p-1.5 rounded-lg bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[#60A5FA] cursor-pointer"
                         title="Open App URL"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
@@ -479,7 +487,7 @@ export default function SettingsProjectsTab({ onCountChange }) {
                     <button
                       type="button"
                       onClick={() => openEditModal(app, idx)}
-                      className="p-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500 text-sky-300 hover:text-slate-950 cursor-pointer transition-colors"
+                      className="p-1.5 rounded-lg bg-[#1A2234] hover:bg-[#3B82F6] border border-[#2A354D] hover:border-[#3B82F6] text-[#CBD5E1] hover:text-white cursor-pointer transition-colors"
                       title="Edit App"
                     >
                       <Edit className="w-3.5 h-3.5" />
@@ -488,7 +496,7 @@ export default function SettingsProjectsTab({ onCountChange }) {
                       type="button"
                       onClick={() => handleDelete(idx)}
                       disabled={saving}
-                      className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-600 text-rose-400 hover:text-white cursor-pointer transition-colors"
+                      className="p-1.5 rounded-lg bg-[#1A2234] hover:bg-rose-500/20 border border-[#2A354D] hover:border-rose-500/40 text-[#94A3B8] hover:text-rose-400 cursor-pointer transition-colors"
                       title="Delete App"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -504,28 +512,30 @@ export default function SettingsProjectsTab({ onCountChange }) {
       {/* Add / Edit Store App Modal */}
       {modalOpen && createPortal(
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-md"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 bg-[#0B0F17]/80"
           onClick={() => setModalOpen(false)}
         >
           <form
             onSubmit={handleSaveDraft}
             onClick={(e) => e.stopPropagation()}
-            className="bg-[#071326] border border-sky-500/30 rounded-3xl w-full max-w-3xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden text-slate-100"
+            className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] w-full max-w-3xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden text-[#F8FAFC]"
           >
             {/* Modal Header */}
-            <div className="px-5 py-4 border-b border-slate-800 bg-[#0a1a33] flex items-center justify-between shrink-0">
+            <div className="px-5 py-4 border-b border-[#1E293B] bg-[#0F1521] flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
-                <Store className="w-5 h-5 text-sky-400" />
-                <h3 className="text-sm sm:text-base font-black text-white">
+                <div className="w-8 h-8 rounded-lg bg-[#1A2234] border border-[#2A354D] flex items-center justify-center text-[#60A5FA]">
+                  <Store className="w-4 h-4" />
+                </div>
+                <h3 className="text-sm sm:text-base font-bold text-[#F8FAFC]">
                   {editingIndex !== null ? 'Edit Store App Listing' : 'Add App to DESH App Store'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 rounded-xl bg-slate-900 hover:bg-rose-600 text-slate-300 hover:text-white cursor-pointer"
+                className="p-1.5 rounded-lg text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1A2234] cursor-pointer transition-colors"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -534,7 +544,7 @@ export default function SettingsProjectsTab({ onCountChange }) {
               {/* Row 1: App Name, Category, Platform */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8] mb-1.5">
                     App Name *
                   </label>
                   <input
@@ -543,17 +553,17 @@ export default function SettingsProjectsTab({ onCountChange }) {
                     value={draft.title}
                     onChange={(e) => setDraft({ ...draft, title: e.target.value })}
                     placeholder="e.g., DocNook"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-sky-500 text-xs text-white focus:outline-none"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8] mb-1.5">
                     Store Category
                   </label>
                   <select
                     value={draft.category}
                     onChange={(e) => setDraft({ ...draft, category: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-sky-500 text-xs text-white focus:outline-none"
+                    className={`${INPUT_CLASS} cursor-pointer`}
                   >
                     {STORE_CATEGORIES.filter((c) => c !== 'All Apps').map((cat) => (
                       <option key={cat} value={cat}>{cat}</option>
@@ -561,13 +571,13 @@ export default function SettingsProjectsTab({ onCountChange }) {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8] mb-1.5">
                     Platform
                   </label>
                   <select
                     value={draft.platform}
                     onChange={(e) => setDraft({ ...draft, platform: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-sky-500 text-xs text-white focus:outline-none"
+                    className={`${INPUT_CLASS} cursor-pointer`}
                   >
                     {PLATFORM_OPTIONS.map((p) => (
                       <option key={p} value={p}>{p}</option>
@@ -576,10 +586,10 @@ export default function SettingsProjectsTab({ onCountChange }) {
                 </div>
               </div>
 
-              {/* Row 2: Subtitle, Version, Price/Access Badge, Accent */}
+              {/* Row 2: Subtitle, Version, Price/Access Badge */}
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8] mb-1.5">
                     Subtitle / Tagline
                   </label>
                   <input
@@ -587,11 +597,11 @@ export default function SettingsProjectsTab({ onCountChange }) {
                     value={draft.subtitle}
                     onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })}
                     placeholder="e.g., Print, PDF, OCR & QR Toolkit"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-sky-500 text-xs text-white focus:outline-none"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8] mb-1.5">
                     Version
                   </label>
                   <input
@@ -599,11 +609,11 @@ export default function SettingsProjectsTab({ onCountChange }) {
                     value={draft.version}
                     onChange={(e) => setDraft({ ...draft, version: e.target.value })}
                     placeholder="e.g., v2.0.0"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-sky-500 text-xs text-white focus:outline-none"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8] mb-1.5">
                     Access Badge
                   </label>
                   <input
@@ -611,7 +621,7 @@ export default function SettingsProjectsTab({ onCountChange }) {
                     value={draft.priceBadge}
                     onChange={(e) => setDraft({ ...draft, priceBadge: e.target.value })}
                     placeholder="e.g., 100% Free"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-sky-500 text-xs text-white focus:outline-none"
+                    className={INPUT_CLASS}
                   />
                 </div>
               </div>
@@ -619,13 +629,13 @@ export default function SettingsProjectsTab({ onCountChange }) {
               {/* Row 3: Action Type, App Link, Accent Color */}
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8] mb-1.5">
                     Button Action
                   </label>
                   <select
                     value={draft.actionType}
                     onChange={(e) => setDraft({ ...draft, actionType: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-sky-500 text-xs text-white focus:outline-none"
+                    className={`${INPUT_CLASS} cursor-pointer`}
                   >
                     {ACTION_TYPE_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -633,8 +643,8 @@ export default function SettingsProjectsTab({ onCountChange }) {
                   </select>
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1 flex items-center gap-1">
-                    <Link2 className="w-3 h-3 text-sky-400" />
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8] mb-1.5 flex items-center gap-1">
+                    <Link2 className="w-3 h-3 text-[#60A5FA]" />
                     <span>App / Download URL *</span>
                   </label>
                   <input
@@ -643,17 +653,17 @@ export default function SettingsProjectsTab({ onCountChange }) {
                     value={draft.appUrl}
                     onChange={(e) => setDraft({ ...draft, appUrl: e.target.value })}
                     placeholder="https://desh.s.gy/docnook"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-sky-500 text-xs text-white focus:outline-none"
+                    className={`${INPUT_CLASS} font-mono`}
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8] mb-1.5">
                     Card Accent Theme
                   </label>
                   <select
                     value={draft.accent}
                     onChange={(e) => setDraft({ ...draft, accent: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-sky-500 text-xs text-white focus:outline-none capitalize"
+                    className={`${INPUT_CLASS} capitalize cursor-pointer`}
                   >
                     {Object.keys(ACCENT_THEMES).map((colorKey) => (
                       <option key={colorKey} value={colorKey}>{colorKey}</option>
@@ -663,18 +673,20 @@ export default function SettingsProjectsTab({ onCountChange }) {
               </div>
 
               {/* Cover Banner / App Screenshot */}
-              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-bold text-slate-200 flex items-center gap-1.5">
-                    <ImageIcon className="w-3.5 h-3.5 text-sky-400" />
+              <div className="p-3.5 rounded-[12px] bg-[#0F1521] border border-[#1E293B] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-[#CBD5E1] flex items-center gap-1.5">
+                    <ImageIcon className="w-3.5 h-3.5 text-[#60A5FA]" />
                     <span>Store Cover Screenshot (16:9 Recommended) *</span>
                   </label>
-                  <div className="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
+                  <div className="flex items-center gap-1 bg-[#141B2A] p-0.5 rounded-lg border border-[#1F2A3F]">
                     <button
                       type="button"
                       onClick={() => setCoverMode('file')}
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
-                        coverMode === 'file' ? 'bg-sky-500 text-slate-950' : 'text-slate-400'
+                      className={`px-2.5 py-0.5 rounded-md border text-[11px] cursor-pointer transition-colors ${
+                        coverMode === 'file'
+                          ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#60A5FA] font-semibold'
+                          : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
                       }`}
                     >
                       Upload
@@ -682,8 +694,10 @@ export default function SettingsProjectsTab({ onCountChange }) {
                     <button
                       type="button"
                       onClick={() => setCoverMode('url')}
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
-                        coverMode === 'url' ? 'bg-sky-500 text-slate-950' : 'text-slate-400'
+                      className={`px-2.5 py-0.5 rounded-md border text-[11px] cursor-pointer transition-colors ${
+                        coverMode === 'url'
+                          ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#60A5FA] font-semibold'
+                          : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
                       }`}
                     >
                       Image URL
@@ -692,7 +706,7 @@ export default function SettingsProjectsTab({ onCountChange }) {
                 </div>
 
                 {coverMode === 'file' ? (
-                  <label className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl border border-dashed border-sky-500/40 bg-slate-900/60 hover:bg-slate-900 text-xs text-sky-300 font-bold cursor-pointer">
+                  <label className="flex items-center justify-center gap-2 py-3 px-4 rounded-lg border border-dashed border-[#2A354D] hover:border-[#3B82F6] bg-[#141B2A] text-xs text-[#60A5FA] font-semibold cursor-pointer transition-colors">
                     <UploadCloud className="w-4 h-4" />
                     <span>{coverUploading ? 'Compressing & Uploading...' : 'Upload App Screenshot (Auto WebP)'}</span>
                     <input
@@ -709,24 +723,24 @@ export default function SettingsProjectsTab({ onCountChange }) {
                     value={draft.image}
                     onChange={(e) => setDraft({ ...draft, image: e.target.value })}
                     placeholder="https://... or /images/..."
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 focus:border-sky-500 text-xs text-white focus:outline-none"
+                    className={`${INPUT_CLASS} font-mono`}
                   />
                 )}
 
                 {draft.image && (
-                  <div className="relative aspect-video max-h-40 rounded-xl overflow-hidden border border-slate-800 bg-slate-900">
+                  <div className="relative aspect-video max-h-40 rounded-lg overflow-hidden border border-[#1F2A3F] bg-[#141B2A]">
                     <img src={draft.image} alt="Cover preview" className="w-full h-full object-cover" />
                   </div>
                 )}
               </div>
 
               {/* Extra Screenshots Gallery */}
-              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+              <div className="p-3.5 rounded-[12px] bg-[#0F1521] border border-[#1E293B] space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-slate-200">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#CBD5E1]">
                     Extra App Screenshots (Optional)
                   </span>
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 text-[11px] font-bold cursor-pointer">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#1A2234] hover:bg-[#232D44] text-[#60A5FA] border border-[#2A354D] text-[11px] font-semibold cursor-pointer transition-colors">
                     <UploadCloud className="w-3.5 h-3.5" />
                     <span>{galleryUploading ? 'Uploading...' : '+ Upload Screenshots'}</span>
                     <input
@@ -746,12 +760,12 @@ export default function SettingsProjectsTab({ onCountChange }) {
                     value={galleryUrlInput}
                     onChange={(e) => setGalleryUrlInput(e.target.value)}
                     placeholder="Or paste extra screenshot URL..."
-                    className="flex-1 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none"
+                    className={INPUT_CLASS}
                   />
                   <button
                     type="button"
                     onClick={handleAddGalleryUrl}
-                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer"
+                    className={`${SECONDARY_BTN_CLASS} shrink-0`}
                   >
                     Add URL
                   </button>
@@ -760,7 +774,7 @@ export default function SettingsProjectsTab({ onCountChange }) {
                 {draft.gallery.length > 0 && (
                   <div className="flex flex-wrap gap-2 pt-1">
                     {draft.gallery.map((gUrl, gIdx) => (
-                      <div key={gUrl + gIdx} className="relative w-24 h-14 rounded-lg overflow-hidden border border-slate-700">
+                      <div key={gUrl + gIdx} className="relative w-24 h-14 rounded-lg overflow-hidden border border-[#2A354D]">
                         <img src={gUrl} alt="" className="w-full h-full object-cover" />
                         <button
                           type="button"
@@ -768,7 +782,7 @@ export default function SettingsProjectsTab({ onCountChange }) {
                             ...prev,
                             gallery: prev.gallery.filter((_, i) => i !== gIdx)
                           }))}
-                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center cursor-pointer"
+                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center cursor-pointer"
                           title="Remove screenshot"
                         >
                           <X className="w-3 h-3" />
@@ -782,7 +796,7 @@ export default function SettingsProjectsTab({ onCountChange }) {
               {/* Descriptions */}
               <div className="space-y-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8] mb-1.5">
                     Short Store Description (Shown on Card)
                   </label>
                   <textarea
@@ -790,11 +804,11 @@ export default function SettingsProjectsTab({ onCountChange }) {
                     value={draft.description}
                     onChange={(e) => setDraft({ ...draft, description: e.target.value })}
                     placeholder="Brief explanation of what users can do with this app..."
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-sky-500 text-xs text-white focus:outline-none"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8] mb-1.5">
                     Detailed App Info (Shown in Store Modal)
                   </label>
                   <textarea
@@ -802,14 +816,14 @@ export default function SettingsProjectsTab({ onCountChange }) {
                     value={draft.fullDescription}
                     onChange={(e) => setDraft({ ...draft, fullDescription: e.target.value })}
                     placeholder="Full details, privacy notes, and usage instructions..."
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-sky-500 text-xs text-white focus:outline-none"
+                    className={INPUT_CLASS}
                   />
                 </div>
               </div>
 
               {/* Quick Highlight Chips */}
               <div className="space-y-2">
-                <label className="block text-[11px] font-bold text-slate-300">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                   Quick Highlight Chips
                 </label>
                 <div className="flex gap-2">
@@ -824,12 +838,12 @@ export default function SettingsProjectsTab({ onCountChange }) {
                       }
                     }}
                     placeholder="e.g., PDF & Print, Sinhala OCR, Offline Ready (comma separated)"
-                    className="flex-1 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none"
+                    className={INPUT_CLASS}
                   />
                   <button
                     type="button"
                     onClick={handleAddHighlights}
-                    className="px-3.5 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500 text-sky-300 hover:text-slate-950 text-xs font-bold cursor-pointer"
+                    className={`${SECONDARY_BTN_CLASS} shrink-0 text-[#60A5FA]`}
                   >
                     + Add
                   </button>
@@ -839,7 +853,7 @@ export default function SettingsProjectsTab({ onCountChange }) {
                     {draft.highlights.map((chip) => (
                       <span
                         key={chip}
-                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-sky-300"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0F1521] border border-[#1E293B] text-[11px] text-[#CBD5E1]"
                       >
                         <span>{chip}</span>
                         <button
@@ -848,7 +862,7 @@ export default function SettingsProjectsTab({ onCountChange }) {
                             ...prev,
                             highlights: prev.highlights.filter((t) => t !== chip)
                           }))}
-                          className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                          className="text-[#94A3B8] hover:text-rose-400 cursor-pointer"
                         >
                           <X className="w-3 h-3" />
                         </button>
@@ -860,7 +874,7 @@ export default function SettingsProjectsTab({ onCountChange }) {
 
               {/* Key Features List */}
               <div className="space-y-2">
-                <label className="block text-[11px] font-bold text-slate-300">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                   Key Features List
                 </label>
                 <div className="flex gap-2">
@@ -875,22 +889,22 @@ export default function SettingsProjectsTab({ onCountChange }) {
                       }
                     }}
                     placeholder="Add a key feature bullet..."
-                    className="flex-1 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none"
+                    className={INPUT_CLASS}
                   />
                   <button
                     type="button"
                     onClick={handleAddFeature}
-                    className="px-3.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 text-xs font-bold cursor-pointer"
+                    className={`${SECONDARY_BTN_CLASS} shrink-0 text-emerald-400`}
                   >
                     + Add
                   </button>
                 </div>
                 {draft.features.length > 0 && (
-                  <ul className="space-y-1">
+                  <ul className="space-y-1.5">
                     {draft.features.map((feat, fIdx) => (
                       <li
                         key={fIdx}
-                        className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200"
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#0F1521] border border-[#1E293B] text-xs text-[#CBD5E1]"
                       >
                         <span className="flex items-center gap-2">
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -902,7 +916,7 @@ export default function SettingsProjectsTab({ onCountChange }) {
                             ...prev,
                             features: prev.features.filter((_, i) => i !== fIdx)
                           }))}
-                          className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                          className="text-[#94A3B8] hover:text-rose-400 cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -914,17 +928,17 @@ export default function SettingsProjectsTab({ onCountChange }) {
 
               {/* Checkboxes */}
               <div className="flex flex-wrap items-center gap-5 pt-1">
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-200 cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-[#CBD5E1] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={draft.featured !== false}
                     onChange={(e) => setDraft({ ...draft, featured: e.target.checked })}
-                    className="w-4 h-4 rounded accent-amber-400"
+                    className="w-4 h-4 rounded accent-[#3B82F6]"
                   />
                   <span>Show in Home App Store Section</span>
                 </label>
 
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-200 cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-[#CBD5E1] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={draft.active !== false}
@@ -937,18 +951,18 @@ export default function SettingsProjectsTab({ onCountChange }) {
             </div>
 
             {/* Modal Footer */}
-            <div className="px-5 py-3.5 border-t border-slate-800 bg-[#0a1a33] flex items-center justify-end gap-2 shrink-0">
+            <div className="px-5 py-3.5 border-t border-[#1E293B] bg-[#0F1521] flex items-center justify-end gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+                className={SECONDARY_BTN_CLASS}
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving || coverUploading || galleryUploading}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-400 hover:from-sky-400 hover:to-cyan-300 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-50"
+                className={PRIMARY_BTN_CLASS}
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>{saving ? 'Saving...' : 'Save & Publish'}</span>

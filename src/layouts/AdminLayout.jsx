@@ -1,41 +1,43 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { format, formatDistanceToNow } from 'date-fns';
-import { parseTimestamp } from '../utils/helpers';
+import { parseTimestamp, getSaleTodayValue } from '../utils/helpers';
 import {
   LayoutDashboard,
   ShoppingCart,
-  History,
   LogOut,
   Wrench,
-  UserCog,
-  User,
   Users,
   Wallet,
   RefreshCw,
-  Tags,
+  Package,
   Settings,
   ChevronRight,
-  ChevronLeft,
   BarChart3,
   Calculator,
   Bell,
-  HelpCircle,
   Menu,
   ChevronDown,
   Plus,
-  MessageCircle,
   MessageSquare,
   Receipt,
   Clock,
   Trash2,
   CheckCircle2,
-  Send,
-  Check
+  Check,
+  Search,
+  LayoutGrid,
+  Info,
+  Gem,
+  X,
+  ExternalLink
 } from 'lucide-react';
 import CalculatorDropdown from '../components/common/CalculatorDropdown';
-import { pendingOrderService } from '../services/supabaseService';
+import WhatsAppIcon from '../components/common/WhatsAppIcon';
+import { Button } from '../components/ui';
+import { pendingOrderService, settingsService } from '../services/supabaseService';
+import { readStoredAppearance, applyAppearanceTheme } from '../utils/appearanceTheme';
 import { notify } from '../utils/toast';
-import { APP_SYSTEM_NAME, APP_VERSION } from '../config/version';
+import { APP_VERSION, VERSION_INFO } from '../config/version';
 
 export default function AdminLayout({
   children,
@@ -48,24 +50,40 @@ export default function AdminLayout({
   user,
   todaySalesSum = 0,
   todaySalesList = [],
-  totalPendingDues,
+  totalPendingDues = 0,
   pendingOrders = [],
   setShowPendingOrdersModal,
   inquiries = [],
   newInquiriesCount = 0,
-  onMarkAllInquiriesRead
+  onMarkAllInquiriesRead,
+  smartAlerts = [],
+  overdueDebtors = [],
+  duesUnreadCount = 0,
+  onDismissSmartAlert,
+  onMarkAllSmartAlertsRead,
+  onSendDueWhatsApp
 }) {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const [isTodaySalesOpen, setIsTodaySalesOpen] = useState(false);
   const [isPendingSalesOpen, setIsPendingSalesOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [notifFilterTab, setNotifFilterTab] = useState('all'); // 'all' | 'dues' | 'alerts' | 'inbox'
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [quickJumpQuery, setQuickJumpQuery] = useState('');
+  const [isAppsGridOpen, setIsAppsGridOpen] = useState(false);
+  const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const [isRepairsOpen, setIsRepairsOpen] = useState(() => activeTab === 'repairs');
+  const [repairSubView, setRepairSubView] = useState('list'); // 'list' | 'intake' | 'diagnostics'
   const [isReportsOpen, setIsReportsOpen] = useState(() => activeTab === 'history' || activeTab === 'reports');
+
   const dropdownRef = useRef(null);
   const calculatorRef = useRef(null);
   const todaySalesDropdownRef = useRef(null);
   const pendingSalesDropdownRef = useRef(null);
   const notificationsRef = useRef(null);
+  const searchRef = useRef(null);
+  const appsGridRef = useRef(null);
 
   const pendingSalesSum = (pendingOrders || []).reduce(
     (acc, curr) => acc + (Number(curr.totalAmount || curr.total_amount) || 0),
@@ -73,7 +91,9 @@ export default function AdminLayout({
   );
 
   const newInquiries = (inquiries || []).filter(i => i.status === 'new');
-  const totalNotificationsCount = newInquiriesCount + (pendingOrders || []).length;
+  const unreadSmartCount = (smartAlerts || []).filter(a => !a.read).length;
+  const totalNotificationsCount =
+    newInquiriesCount + (pendingOrders || []).length + unreadSmartCount + duesUnreadCount;
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -92,9 +112,39 @@ export default function AdminLayout({
       if (notificationsRef.current && !notificationsRef.current.contains(event.target)) {
         setIsNotificationsOpen(false);
       }
+      if (searchRef.current && !searchRef.current.contains(event.target)) {
+        setIsSearchOpen(false);
+      }
+      if (appsGridRef.current && !appsGridRef.current.contains(event.target)) {
+        setIsAppsGridOpen(false);
+      }
     }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    applyAppearanceTheme(readStoredAppearance(), false);
+    let active = true;
+    settingsService
+      .getSetting('appearance_theme')
+      .then((saved) => {
+        if (active && saved && (saved.sidebarColor || saved.buttonColor)) {
+          applyAppearanceTheme(saved, true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const syncRepairView = (e) => {
+      if (e?.detail?.view) setRepairSubView(e.detail.view);
+    };
+    window.addEventListener('repairs-view-sync', syncRepairView);
+    return () => window.removeEventListener('repairs-view-sync', syncRepairView);
   }, []);
 
   const handleHardRefresh = async () => {
@@ -104,269 +154,336 @@ export default function AdminLayout({
     }
     if ('serviceWorker' in navigator) {
       const registrations = await navigator.serviceWorker.getRegistrations();
-      for (let registration of registrations) {
+      for (const registration of registrations) {
         await registration.unregister();
       }
     }
     window.location.reload(true);
   };
 
-  useEffect(() => {
-    if (activeTab === 'history' || activeTab === 'reports') {
+  const [prevActiveTab, setPrevActiveTab] = useState(activeTab);
+  if (activeTab !== prevActiveTab) {
+    setPrevActiveTab(activeTab);
+    if ((activeTab === 'history' || activeTab === 'reports') && !isReportsOpen) {
       setIsReportsOpen(true);
     }
-  }, [activeTab]);
+    if (activeTab === 'repairs' && !isRepairsOpen) {
+      setIsRepairsOpen(true);
+    }
+  }
 
-  // Grouped Navigation Items matching StoreMate layout
+  const navigateToRepairView = (view) => {
+    setRepairSubView(view);
+    setActiveTab('repairs');
+    setIsRepairsOpen(true);
+    setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('repairs-navigate', { detail: { view } }));
+    }, 30);
+    if (window.innerWidth < 640) setIsSidebarOpen(false);
+  };
+
+  const handleSelectNav = (tabId) => {
+    setActiveTab(tabId);
+    if (window.innerWidth < 640) setIsSidebarOpen(false);
+  };
+
   const mainNavItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'pos', label: 'Sales / POS', icon: ShoppingCart },
-    { id: 'repairs', label: 'PC Repairs', icon: Wrench },
+    { id: 'dashboard', label: 'Dashboard', shortLabel: 'Dashboard', icon: LayoutDashboard },
+    { id: 'pos', label: 'Sales / POS', shortLabel: 'POS', icon: ShoppingCart },
+    {
+      id: 'repairs',
+      label: 'Repair Jobs',
+      shortLabel: 'Repairs',
+      icon: Wrench,
+      hasSubNav: true,
+      isOpen: isRepairsOpen,
+      onToggle: () => {
+        setIsRepairsOpen((prev) => !prev);
+        if (activeTab !== 'repairs') {
+          navigateToRepairView('list');
+        }
+      },
+      subItems: [
+        { id: 'repairs:list', label: 'Job List', isActive: activeTab === 'repairs' && repairSubView === 'list', onClick: () => navigateToRepairView('list') },
+        { id: 'repairs:intake', label: 'Intake Form', isActive: activeTab === 'repairs' && repairSubView === 'intake', onClick: () => navigateToRepairView('intake') },
+        { id: 'repairs:diagnostics', label: 'Diagnostics', isActive: activeTab === 'repairs' && repairSubView === 'diagnostics', onClick: () => navigateToRepairView('diagnostics') }
+      ]
+    },
     {
       id: 'reports',
       label: 'Reports',
+      shortLabel: 'Reports',
       icon: BarChart3,
       hasSubNav: true,
+      isOpen: isReportsOpen,
+      onToggle: () => {
+        setIsReportsOpen((prev) => !prev);
+        if (activeTab !== 'history' && activeTab !== 'reports') {
+          handleSelectNav('history');
+        }
+      },
       subItems: [
-        { id: 'history', label: 'Sales Report', icon: Receipt },
-        { id: 'reports', label: 'Customer Report', icon: Users }
+        { id: 'history', label: 'Sales Report', isActive: activeTab === 'history', onClick: () => handleSelectNav('history') },
+        { id: 'reports', label: 'Customer Report', isActive: activeTab === 'reports', onClick: () => handleSelectNav('reports') }
       ]
-    },
+    }
   ];
 
   const optionalNavItems = [
-    ...(isAdmin ? [{ id: 'items', label: 'Products', icon: Tags }] : []),
+    ...(isAdmin ? [{ id: 'items', label: 'Products', icon: Package }] : []),
     { id: 'customers', label: 'Customers', icon: Users },
     { id: 'expenses', label: 'Expenses', icon: Wallet },
-    { id: 'inquiries', label: 'Messages', icon: MessageSquare },
-    { id: 'settings', label: 'Settings', icon: Settings },
+    { id: 'inquiries', label: 'Messages', icon: MessageSquare }
   ];
 
-  // Dynamic Breadcrumb text helper
   const getBreadcrumbs = () => {
     switch (activeTab) {
-      case 'pos': return { section: 'Sales Management', page: 'Add New Sale' };
-      case 'dashboard': return { section: 'Executive Overview', page: 'Main Dashboard' };
-      case 'repairs': return { section: 'Services & Support', page: 'PC Repair Management' };
-      case 'customers': return { section: 'CRM & Client Records', page: 'Customer Directory' };
-      case 'expenses': return { section: 'Accounting', page: 'Shop Expenses' };
-      case 'items': return { section: 'Inventory Management', page: 'Products & Stock' };
-      case 'inquiries': return { section: 'Customer Support', page: 'Messages & Inquiries' };
-      case 'history': return { section: 'Business Reports', page: 'Sales Report & Records' };
-      case 'reports': return { section: 'Business Reports', page: 'Customer Analytics Report' };
-      case 'settings': return { section: 'System Configuration', page: 'Settings' };
-      default: return { section: 'DESH Management', page: 'Home' };
+      case 'dashboard':
+        return { section: 'Dashboard', page: 'Overview' };
+      case 'repairs':
+        return {
+          section: 'Repair Management',
+          page: repairSubView === 'intake' ? 'Intake Form' : repairSubView === 'diagnostics' ? 'Diagnostics' : 'Job List'
+        };
+      case 'pos':
+        return { section: 'Sales Management', page: 'Point of Sale' };
+      case 'history':
+        return { section: 'Reports', page: 'Sales Report' };
+      case 'reports':
+        return { section: 'Reports', page: 'Customer Analytics' };
+      case 'items':
+        return { section: 'Inventory', page: 'Products & Services' };
+      case 'customers':
+        return { section: 'CRM & Accounts', page: 'Customers' };
+      case 'expenses':
+        return { section: 'Accounting', page: 'Expenses' };
+      case 'inquiries':
+        return { section: 'Support', page: 'Messages' };
+      case 'settings':
+        return { section: 'Configuration', page: 'Settings' };
+      default:
+        return { section: 'DESH Hub', page: 'Overview' };
     }
   };
 
   const breadcrumb = getBreadcrumbs();
 
+  const quickJumpRoutes = [
+    { label: 'Dashboard Overview', category: 'Main', action: () => handleSelectNav('dashboard') },
+    { label: 'Sales / POS Terminal', category: 'Sales', action: () => handleSelectNav('pos') },
+    { label: 'New Repair Job (Intake Form)', category: 'Repairs', action: () => navigateToRepairView('intake') },
+    { label: 'Repair Job List', category: 'Repairs', action: () => navigateToRepairView('list') },
+    { label: 'Repair Diagnostics Queue', category: 'Repairs', action: () => navigateToRepairView('diagnostics') },
+    { label: 'Sales Report & History', category: 'Reports', action: () => handleSelectNav('history') },
+    { label: 'Customer Analytics', category: 'Reports', action: () => handleSelectNav('reports') },
+    ...(isAdmin ? [{ label: 'Products & Catalog', category: 'Optional', action: () => handleSelectNav('items') }] : []),
+    { label: 'Customer Directory & Arrears', category: 'Optional', action: () => handleSelectNav('customers') },
+    { label: 'Shop Expenses', category: 'Optional', action: () => handleSelectNav('expenses') },
+    { label: 'Messages & Inquiries', category: 'Optional', action: () => handleSelectNav('inquiries') },
+    { label: 'System Settings', category: 'Optional', action: () => handleSelectNav('settings') }
+  ].filter(r => !quickJumpQuery.trim() || r.label.toLowerCase().includes(quickJumpQuery.toLowerCase()));
+
   return (
-    // Luxury Deep Oceanic Sapphire Container (Powers the seamless curve background)
-    <div className="flex h-screen bg-gradient-to-b from-[#0c2340] via-[#0a1e36] to-[#061424] overflow-hidden text-slate-100 selection:bg-blue-500/30 selection:text-white print:hidden">
+    <div
+      className="desh-admin-shell min-h-screen h-screen flex bg-[#0F1B35] overflow-hidden text-[#F8FAFC] selection:bg-[#3B82F6]/30 selection:text-white print:hidden relative"
+      style={{ backgroundColor: 'var(--desh-sidebar-bg, #0F1B35)' }}
+    >
+
+      {/* Mobile Drawer Backdrop */}
+      {isSidebarOpen && (
+        <div
+          onClick={() => setIsSidebarOpen(false)}
+          className="fixed inset-0 bg-black/60 backdrop-blur-[1px] z-40 sm:hidden"
+        />
+      )}
 
       {/* ======================================================== */}
-      {/* LEFT SIDEBAR (Executive Deep Oceanic Sapphire Theme)     */}
-      {/* Seamless integration with the canvas background           */}
+      {/* LEFT SIDEBAR (Customizable Outer Frame Color)            */}
       {/* ======================================================== */}
       <aside
-        className={`${isSidebarOpen ? 'w-60' : 'w-[74px]'
-          } bg-transparent flex flex-col justify-between shrink-0 transition-all duration-300 z-30 select-none relative`}
+        style={{ backgroundColor: 'var(--desh-sidebar-bg, #0F1B35)' }}
+        className={`fixed inset-y-0 left-0 z-50 sm:relative sm:z-30 bg-[#0F1B35] flex flex-col justify-between shrink-0 transition-all duration-300 select-none ${
+          isSidebarOpen
+            ? 'translate-x-0 w-60'
+            : '-translate-x-full sm:translate-x-0 sm:w-[80px]'
+        }`}
       >
         <div className="flex flex-col h-full">
 
-          {/* Sidebar Top: Logo Branding + Menu Toggle Button */}
-          <div className="h-16 flex items-center px-3.5 border-b border-white/5">
+          {/* Sidebar Header */}
+          <div className="h-16 flex items-center px-4">
             {isSidebarOpen ? (
-              <div className="flex items-center justify-between w-full">
+              <div className="flex items-center justify-between w-full gap-2">
                 <div
                   className="flex items-center gap-2.5 cursor-pointer overflow-hidden group"
-                  onClick={() => setActiveTab('dashboard')}
+                  onClick={() => handleSelectNav('dashboard')}
                   title="Go to Dashboard"
                 >
-                  <div className="w-9 h-9 rounded-xl bg-white/10 p-1 border border-white/15 backdrop-blur-md flex items-center justify-center shrink-0 shadow-inner group-hover:border-sky-400/40 transition-colors">
+                  <div className="w-8 h-8 rounded-lg bg-[#162544] p-1 border border-white/10 flex items-center justify-center shrink-0 group-hover:border-[#3B82F6]/60 transition-colors">
                     <img src="/pwa-192x192.png" alt="DESH Logo" className="w-full h-full object-contain" />
                   </div>
-                  <div className="flex flex-col min-w-0 justify-center">
-                    <span className="text-sm font-black text-white tracking-tight leading-normal pb-0.5 truncate group-hover:text-sky-300 transition-colors">
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-sm font-bold text-[#F8FAFC] tracking-tight leading-tight truncate">
                       DESH Digital Hub
                     </span>
-                    <span className="text-[10px] text-sky-200/80 font-semibold tracking-wider uppercase truncate">
-                      Management Portal
+                    <span className="text-[10px] text-[#94A3B8] font-medium truncate mt-0.5">
+                      Computer Repair &amp; POS
                     </span>
                   </div>
                 </div>
 
-                {/* Collapse Button */}
                 <button
+                  type="button"
                   onClick={() => setIsSidebarOpen(false)}
-                  className="p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0 mr-1"
-                  title="Collapse Menu"
+                  className="p-1.5 rounded-lg text-[#94A3B8] hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                  title="Collapse Sidebar"
                 >
-                  <ChevronLeft className="w-5 h-5" />
+                  <Menu className="w-4 h-4" />
                 </button>
               </div>
             ) : (
               <div className="w-full flex justify-center">
                 <button
+                  type="button"
                   onClick={() => setIsSidebarOpen(true)}
-                  className="group relative w-10 h-10 rounded-xl bg-white/10 p-1 border border-white/15 hover:border-sky-400/50 hover:bg-sky-500/20 backdrop-blur-md flex items-center justify-center cursor-pointer transition-all duration-200 shadow-inner"
-                  title="Click to Expand Sidebar"
+                  className="group relative w-9 h-9 rounded-lg bg-[#162544] p-1 border border-white/10 hover:border-[#3B82F6]/60 flex items-center justify-center cursor-pointer transition-colors"
+                  title="Expand Sidebar"
                 >
                   <img
                     src="/pwa-192x192.png"
                     alt="DESH Logo"
-                    className="w-full h-full object-contain transition-all duration-200 group-hover:scale-75 group-hover:opacity-0"
+                    className="w-full h-full object-contain transition-opacity duration-150 group-hover:opacity-0"
                   />
-                  <ChevronRight className="w-5 h-5 text-sky-400 absolute opacity-0 group-hover:opacity-100 transition-all duration-200 group-hover:scale-110" />
+                  <Menu className="w-4 h-4 text-[#60A5FA] absolute opacity-0 group-hover:opacity-100 transition-opacity duration-150" />
                 </button>
               </div>
             )}
           </div>
 
-          {/* Navigation Links Area */}
-          <nav className={`flex-1 py-4 px-3 space-y-4 ${isSidebarOpen ? 'overflow-y-auto custom-scrollbar' : 'overflow-visible'}`}>
+          {/* Navigation Sections */}
+          <nav className={`flex-1 py-3 space-y-6 ${isSidebarOpen ? 'px-3 overflow-y-auto custom-scrollbar' : 'px-1.5 overflow-visible'}`}>
 
-            {/* Group 1: MAIN */}
+            {/* MAIN */}
             <div>
               {isSidebarOpen && (
-                <div className="text-[10px] font-black uppercase tracking-widest text-white/50 px-3 mb-1.5">
+                <div className="text-[10px] font-semibold uppercase tracking-widest text-[#64748B] px-3 mb-2">
                   Main
                 </div>
               )}
               <div className="space-y-1">
                 {mainNavItems.map((item) => {
                   const Icon = item.icon;
-                  const isItemActive = activeTab === item.id || (item.hasSubNav && (activeTab === 'history' || activeTab === 'reports'));
+                  const isItemActive =
+                    item.id === 'reports'
+                      ? activeTab === 'history' || activeTab === 'reports'
+                      : activeTab === item.id;
 
                   return (
-                    <div key={item.id} className="space-y-1">
+                    <div key={item.id}>
                       <button
+                        type="button"
                         onClick={() => {
                           if (item.hasSubNav) {
-                            setIsReportsOpen(prev => !prev);
-                            if (activeTab !== 'history' && activeTab !== 'reports') {
-                              setActiveTab('history');
-                            }
+                            item.onToggle();
                           } else {
-                            setActiveTab(item.id);
+                            handleSelectNav(item.id);
                           }
                         }}
-                        className={`group relative w-full flex items-center rounded-xl transition-all duration-200 cursor-pointer ${isSidebarOpen
-                          ? 'justify-between px-3.5 py-2.5 text-xs'
-                          : 'flex-col justify-center py-2 px-1 text-center'
-                          } ${isItemActive
-                            ? 'bg-white/20 text-white font-bold backdrop-blur-md shadow-sm border border-white/20'
-                            : 'text-white/80 hover:text-white hover:bg-white/10 font-medium border border-transparent'
-                          }`}
+                        className={`group relative w-full flex items-center rounded-lg transition-colors duration-150 cursor-pointer ${
+                          isSidebarOpen
+                            ? 'justify-between px-3 py-2 text-xs'
+                            : 'flex-col justify-center py-2 px-1 text-center'
+                        } ${
+                          isItemActive
+                            ? isSidebarOpen
+                              ? 'bg-[#3B82F6]/20 text-white font-semibold'
+                              : 'bg-[#3B82F6]/20 ring-1 ring-[#3B82F6]/40 text-white font-semibold'
+                            : 'text-[#94A3B8] hover:text-white hover:bg-white/5 font-medium'
+                        }`}
                       >
-                        <div className={`flex items-center ${isSidebarOpen ? 'gap-3' : 'flex-col gap-1'}`}>
-                          <Icon className={`w-4 h-4 shrink-0 ${isItemActive ? 'text-white' : 'text-white/80 group-hover:text-white'}`} />
+                        {isItemActive && isSidebarOpen && (
+                          <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#3B82F6]" />
+                        )}
+
+                        <div className={`flex items-center ${isSidebarOpen ? 'gap-3' : 'flex-col gap-1 w-full'}`}>
+                          <Icon className={`w-4 h-4 shrink-0 ${isItemActive ? 'text-[#60A5FA]' : 'text-[#94A3B8] group-hover:text-white'}`} />
                           {isSidebarOpen ? (
                             <span className="truncate">{item.label}</span>
                           ) : (
-                            <span className="text-[9px] font-semibold leading-tight text-white/70 group-hover:text-white truncate max-w-[60px]">
-                              {item.label.split('/')[0]}
+                            <span className="text-[9.5px] font-medium leading-tight truncate w-full px-0.5">
+                              {item.shortLabel || item.label.split('/')[0]}
                             </span>
                           )}
                         </div>
 
-                        {/* Expand chevron ONLY for Reports (item.hasSubNav) */}
                         {isSidebarOpen && item.hasSubNav && (
-                          <ChevronDown className={`w-3.5 h-3.5 text-white/60 transition-transform ${isReportsOpen ? 'rotate-180 text-white' : 'group-hover:text-white'}`} />
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                              item.isOpen ? 'rotate-180 text-white' : 'text-[#64748B] group-hover:text-[#94A3B8]'
+                            }`}
+                          />
                         )}
 
-                        {/* Collapsed Tooltip / Sub-menu Popover */}
+                        {/* Collapsed Popover */}
                         {!isSidebarOpen && (
                           item.hasSubNav ? (
-                            <div className="absolute left-full ml-3.5 top-0 hidden group-hover:flex flex-col gap-1.5 bg-slate-900/95 backdrop-blur-md text-white text-xs font-bold p-2.5 rounded-xl border border-slate-700/80 shadow-2xl whitespace-nowrap w-max min-w-[150px] z-50">
-                              <div className="text-[10px] uppercase tracking-wider text-slate-400 px-2 py-0.5 border-b border-slate-800 pb-1">
+                            <div className="absolute left-full ml-3 top-0 hidden group-hover:flex flex-col gap-1 bg-[#141B2A] text-[#F8FAFC] text-xs font-semibold p-2 rounded-xl border border-[#2A354D] shadow-2xl whitespace-nowrap w-max min-w-[155px] z-50">
+                              <div className="text-[10px] uppercase tracking-wider text-[#64748B] px-2 py-1 border-b border-[#1F2A3F]">
                                 {item.label}
                               </div>
-                              {item.subItems.map(sub => (
+                              {item.subItems.map((sub) => (
                                 <div
                                   key={sub.id}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    setActiveTab(sub.id);
+                                    sub.onClick();
                                   }}
-                                  className={`px-3 py-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-2 ${activeTab === sub.id ? 'text-sky-400 bg-sky-500/15 font-bold' : 'text-slate-300'
-                                    }`}
+                                  className={`px-2.5 py-1.5 rounded-lg hover:bg-[#1A2234] transition-colors cursor-pointer ${
+                                    sub.isActive ? 'text-[#60A5FA] bg-[#3B82F6]/15' : 'text-[#CBD5E1]'
+                                  }`}
                                 >
-                                  <span>{sub.label}</span>
+                                  {sub.label}
                                 </div>
                               ))}
-                              {/* Pointer Arrow */}
-                              <div className="absolute -left-1 top-4 w-2 h-2 bg-slate-900 border-l border-b border-slate-700/80 rotate-45" />
                             </div>
                           ) : (
-                            <div className="absolute left-full ml-3.5 top-1/2 -translate-y-1/2 hidden group-hover:flex items-center bg-slate-900/95 backdrop-blur-md text-white text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-700/80 shadow-2xl whitespace-nowrap w-max z-50 pointer-events-none">
+                            <div className="absolute left-full ml-3 top-1/2 -translate-y-1/2 hidden group-hover:flex items-center bg-[#141B2A] text-[#F8FAFC] text-xs font-semibold px-3 py-1.5 rounded-lg border border-[#2A354D] shadow-xl whitespace-nowrap w-max z-50 pointer-events-none">
                               <span>{item.label}</span>
-                              {/* Pointer Arrow */}
-                              <div className="absolute -left-1 top-1/2 -translate-y-1/2 w-2 h-2 bg-slate-900 border-l border-b border-slate-700/80 rotate-45" />
                             </div>
                           )
                         )}
                       </button>
 
-                      {/* Expandable Sub-items for Reports (Visible in both Expanded & Collapsed Sidebar) */}
-                      {item.hasSubNav && isReportsOpen && (
-                        isSidebarOpen ? (
-                          <div className="pl-4 pr-1 pt-0.5 pb-1 space-y-1">
-                            {item.subItems.map(sub => {
-                              const SubIcon = sub.icon;
-                              const isSubActive = activeTab === sub.id;
-                              return (
+                      {/* Smooth Accordion Sub-Menu */}
+                      {item.hasSubNav && isSidebarOpen && (
+                        <div
+                          className={`grid transition-all duration-200 ease-out ${
+                            item.isOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'
+                          }`}
+                        >
+                          <div className="overflow-hidden">
+                            <div className="pl-7 pr-1 py-0.5 space-y-0.5 border-l border-white/10 ml-5">
+                              {item.subItems.map((sub) => (
                                 <button
+                                  type="button"
                                   key={sub.id}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    setActiveTab(sub.id);
+                                    sub.onClick();
                                   }}
-                                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer ${isSubActive
-                                    ? 'bg-sky-500/25 text-white font-bold border border-sky-400/40 shadow-sm'
-                                    : 'text-white/70 hover:text-white hover:bg-white/10 font-medium border border-transparent'
-                                    }`}
+                                  className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs transition-colors duration-150 cursor-pointer ${
+                                    sub.isActive
+                                      ? 'text-white font-semibold bg-[#3B82F6]/15'
+                                      : 'text-[#94A3B8] hover:text-white hover:bg-white/5 font-normal'
+                                  }`}
                                 >
-                                  <div className="flex items-center gap-2.5">
-                                    <SubIcon className={`w-3.5 h-3.5 ${isSubActive ? 'text-sky-300' : 'text-white/60'}`} />
-                                    <span>{sub.label}</span>
-                                  </div>
-                                  {isSubActive && <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_6px_rgba(56,189,248,0.8)]" />}
+                                  <span className="truncate">{sub.label}</span>
+                                  {sub.isActive && <span className="w-1.5 h-1.5 rounded-full bg-[#3B82F6] shrink-0" />}
                                 </button>
-                              );
-                            })}
+                              ))}
+                            </div>
                           </div>
-                        ) : (
-                          /* Collapsed Sidebar: Sub-icons stacked vertically right below Reports */
-                          <div className="flex flex-col items-center gap-1.5 py-1.5 my-1 bg-black/30 rounded-2xl border border-white/10 shadow-inner">
-                            {item.subItems.map(sub => {
-                              const SubIcon = sub.icon;
-                              const isSubActive = activeTab === sub.id;
-                              return (
-                                <button
-                                  key={sub.id}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setActiveTab(sub.id);
-                                  }}
-                                  className={`relative group/sub w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer ${isSubActive
-                                    ? 'bg-sky-500 text-slate-950 font-black shadow-md shadow-sky-500/40 ring-1 ring-sky-300'
-                                    : 'text-white/70 hover:text-white hover:bg-white/15'
-                                    }`}
-                                  title={sub.label}
-                                >
-                                  <SubIcon className="w-4 h-4" />
-                                  {/* Popover label tooltip on hover */}
-                                  <div className="absolute left-full ml-3 top-1/2 -translate-y-1/2 hidden group-hover/sub:flex items-center bg-slate-900/95 backdrop-blur-md text-white text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-700/80 shadow-2xl whitespace-nowrap w-max z-50 pointer-events-none">
-                                    <span>{sub.label}</span>
-                                    <div className="absolute -left-1 top-1/2 -translate-y-1/2 w-2 h-2 bg-slate-900 border-l border-b border-slate-700/80 rotate-45" />
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )
+                        </div>
                       )}
                     </div>
                   );
@@ -374,10 +491,10 @@ export default function AdminLayout({
               </div>
             </div>
 
-            {/* Group 2: MANAGEMENT / OPTIONAL */}
+            {/* OPTIONAL */}
             <div>
               {isSidebarOpen && (
-                <div className="text-[10px] font-black uppercase tracking-widest text-white/50 px-3 mb-1.5">
+                <div className="text-[10px] font-semibold uppercase tracking-widest text-[#64748B] px-3 mb-2">
                   Optional
                 </div>
               )}
@@ -388,44 +505,50 @@ export default function AdminLayout({
 
                   return (
                     <button
+                      type="button"
                       key={item.id}
-                      onClick={() => setActiveTab(item.id)}
-                      className={`group relative w-full flex items-center rounded-xl transition-all duration-200 cursor-pointer ${isSidebarOpen
-                        ? 'justify-between px-3.5 py-2.5 text-xs'
-                        : 'flex-col justify-center py-2 px-1 text-center'
-                        } ${isActive
-                          ? 'bg-white/20 text-white font-bold backdrop-blur-md shadow-sm border border-white/20'
-                          : 'text-white/80 hover:text-white hover:bg-white/10 font-medium border border-transparent'
-                        }`}
+                      onClick={() => handleSelectNav(item.id)}
+                      className={`group relative w-full flex items-center rounded-lg transition-colors duration-150 cursor-pointer ${
+                        isSidebarOpen
+                          ? 'justify-between px-3 py-2 text-xs'
+                          : 'flex-col justify-center py-2 px-1 text-center'
+                      } ${
+                        isActive
+                          ? isSidebarOpen
+                            ? 'bg-[#3B82F6]/20 text-white font-semibold'
+                            : 'bg-[#3B82F6]/20 ring-1 ring-[#3B82F6]/40 text-white font-semibold'
+                          : 'text-[#94A3B8] hover:text-white hover:bg-white/5 font-medium'
+                      }`}
                     >
-                      <div className={`flex items-center ${isSidebarOpen ? 'gap-3' : 'flex-col gap-1'}`}>
+                      {isActive && isSidebarOpen && (
+                        <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#3B82F6]" />
+                      )}
+
+                      <div className={`flex items-center ${isSidebarOpen ? 'gap-3' : 'flex-col gap-1 w-full'}`}>
                         <div className="relative">
-                          <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-white/80 group-hover:text-white'}`} />
+                          <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#60A5FA]' : 'text-[#94A3B8] group-hover:text-white'}`} />
                           {!isSidebarOpen && item.id === 'inquiries' && newInquiriesCount > 0 && (
-                            <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+                            <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-rose-500" />
                           )}
                         </div>
                         {isSidebarOpen ? (
                           <span className="truncate">{item.label}</span>
                         ) : (
-                          <span className="text-[9px] font-semibold leading-tight text-white/70 group-hover:text-white truncate max-w-[60px]">
-                            {item.label.split('/')[0]}
+                          <span className="text-[9.5px] font-medium leading-tight truncate w-full px-0.5">
+                            {item.label}
                           </span>
                         )}
                       </div>
 
-                      {/* Unread Inquiries Badge */}
                       {isSidebarOpen && item.id === 'inquiries' && newInquiriesCount > 0 && (
-                        <span className="ml-auto px-2 py-0.5 text-[10px] font-black rounded-full bg-rose-500 text-white shadow-sm animate-pulse">
+                        <span className="ml-auto px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30">
                           {newInquiriesCount}
                         </span>
                       )}
 
                       {!isSidebarOpen && (
-                        <div className="absolute left-full ml-3.5 top-1/2 -translate-y-1/2 hidden group-hover:flex items-center bg-slate-900/95 backdrop-blur-md text-white text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-700/80 shadow-2xl whitespace-nowrap w-max z-50 pointer-events-none">
+                        <div className="absolute left-full ml-3 top-1/2 -translate-y-1/2 hidden group-hover:flex items-center bg-[#141B2A] text-[#F8FAFC] text-xs font-semibold px-3 py-1.5 rounded-lg border border-[#2A354D] shadow-xl whitespace-nowrap w-max z-50 pointer-events-none">
                           <span>{item.label}</span>
-                          {/* Pointer Arrow */}
-                          <div className="absolute -left-1 top-1/2 -translate-y-1/2 w-2 h-2 bg-slate-900 border-l border-b border-slate-700/80 rotate-45" />
                         </div>
                       )}
                     </button>
@@ -436,17 +559,50 @@ export default function AdminLayout({
 
           </nav>
 
-          {/* Sidebar Bottom Footer: Version Number Only */}
-          <div className="p-3 border-t border-white/5">
+          {/* Sidebar Footer */}
+          <div className="px-4 py-3 border-t border-white/10 space-y-2.5">
             {isSidebarOpen ? (
-              <div className="text-[11px] text-white/60 font-mono flex items-center justify-between px-1">
-                <span>{APP_SYSTEM_NAME}</span>
-                <span className="w-2 h-2 rounded-full bg-emerald-400" title="System Online"></span>
-              </div>
+              <>
+                <div className="flex items-center justify-between text-[11px] font-mono text-[#64748B]">
+                  <span>DESH Digital Hub v{APP_VERSION}</span>
+                  <span className="w-2 h-2 rounded-full bg-[#22C55E]" title="System Online" />
+                </div>
+
+                <div className="flex items-center justify-between pt-1 text-[#94A3B8]">
+                  <button
+                    type="button"
+                    onClick={() => setIsAboutOpen(true)}
+                    className="p-1.5 rounded-lg hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+                    title="About DESH Digital Hub"
+                  >
+                    <Info className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => (isAdmin ? handleSelectNav('items') : handleSelectNav('dashboard'))}
+                    className="p-1.5 rounded-lg hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+                    title={isAdmin ? 'Catalog & Pricing' : 'Dashboard'}
+                  >
+                    <Gem className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectNav('settings')}
+                    className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                      activeTab === 'settings'
+                        ? 'bg-[#3B82F6]/20 text-[#60A5FA]'
+                        : 'hover:bg-white/10 hover:text-white'
+                    }`}
+                    title="Settings"
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
+                </div>
+              </>
             ) : (
-              <div className="flex flex-col items-center gap-1.5 text-white/60">
+              <div className="flex flex-col items-center gap-1.5 text-[#64748B]">
                 <span className="text-[9px] font-mono font-medium">v{APP_VERSION}</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" title="System Online"></span>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E]" title="System Online" />
               </div>
             )}
           </div>
@@ -455,548 +611,819 @@ export default function AdminLayout({
       </aside>
 
       {/* ======================================================== */}
-      {/* MAIN CONTENT CARD WITH SLEEK SEAMLESS TOP-LEFT CURVE     */}
+      {/* OUTER NAVY FRAME + NESTED ROUNDED INNER SHELL            */}
       {/* ======================================================== */}
-      <div className="flex-1 bg-[#090d16] rounded-tl-[24px] sm:rounded-tl-[28px] overflow-hidden flex flex-col shadow-[-16px_0_35px_rgba(0,0,0,0.75)] relative min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 sm:pt-3 sm:pr-2 sm:pb-2">
+        <div className="flex-1 flex flex-col bg-[#0B0F17] sm:rounded-tl-3xl sm:rounded-tr-xl sm:rounded-b-xl border-t border-l border-[#1E293B]/60 overflow-hidden min-w-0">
 
-        {/* Top Header Bar inside the curved card */}
-        <header className="h-16 pl-8 sm:pl-10 pr-5 sm:pr-8 bg-[#0b101d]/90 backdrop-blur-2xl border-b border-slate-800/80 shrink-0 flex items-center justify-between gap-4 sticky top-0 z-50">
+          {/* Inner Top Navigation Bar */}
+          <header className="h-16 px-4 sm:px-6 bg-[#0B0F17] border-b border-[#1E293B] shrink-0 flex items-center justify-between gap-3 sticky top-0 z-40">
 
-          {/* Left: Breadcrumbs / Title */}
-          <div className="flex items-center gap-3 min-w-0">
-            {/* Mobile menu button */}
-            <button
-              onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="sm:hidden p-2 rounded-xl bg-slate-800 text-white"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-
-            <div className="flex items-center">
-              <h2 className="text-sm sm:text-base font-black text-slate-100 tracking-tight leading-none">
-                {activeTab === 'pos' ? 'Add New Sale' : breadcrumb.page}
-              </h2>
-            </div>
-
-            {/* Today Sales Quick Stat Dropdown Button */}
-            <div className="relative ml-1 sm:ml-2" ref={todaySalesDropdownRef}>
+            {/* Left: Mobile Trigger, Breadcrumbs & Compact Live Status Pills */}
+            <div className="flex items-center gap-3 min-w-0">
               <button
-                onClick={() => setIsTodaySalesOpen(!isTodaySalesOpen)}
-                className="flex items-center gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 transition-all cursor-pointer shadow-sm group"
-                title="Click to view today's bills"
+                type="button"
+                onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+                className="sm:hidden p-2 rounded-lg bg-[#1A2234] border border-[#2A354D] text-[#F8FAFC] cursor-pointer"
+                title="Open menu"
               >
-                <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></div>
-                <div className="flex items-center gap-1.5 text-xs font-bold">
-                  <span className="text-slate-400 font-semibold hidden md:inline">Today:</span>
-                  <span className="text-emerald-300 font-black tracking-tight">
-                    Rs. {Number(todaySalesSum).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[10px] font-black border border-emerald-500/30">
-                    {todaySalesList.length} {todaySalesList.length === 1 ? 'Bill' : 'Bills'}
-                  </span>
-                </div>
-                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 text-emerald-400 ${isTodaySalesOpen ? 'rotate-180' : ''}`} />
+                <Menu className="w-4 h-4" />
               </button>
 
-              {/* Dropdown displaying today's bills */}
-              {isTodaySalesOpen && (
-                <div className="absolute left-0 mt-2 w-80 sm:w-96 bg-[#0c1222] border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden z-50 backdrop-blur-xl animate-in fade-in duration-150">
-                  <div className="p-3.5 bg-gradient-to-r from-emerald-950/40 via-slate-900 to-slate-900 border-b border-slate-800 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-                        <Receipt className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-black text-white tracking-wide">Today's Sales & Bills</h4>
-                        <p className="text-[10px] text-emerald-400 font-semibold">
-                          {todaySalesList.length} completed transactions
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-[10px] text-slate-400 font-semibold">Total Revenue</p>
-                      <p className="text-xs font-black text-emerald-300">
-                        Rs. {Number(todaySalesSum).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </p>
-                    </div>
-                  </div>
+              <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs min-w-0">
+                <span className="text-[#94A3B8] truncate hidden sm:inline">{breadcrumb.section}</span>
+                <ChevronRight className="w-3.5 h-3.5 text-[#64748B] shrink-0 hidden sm:inline" />
+                <span className="font-semibold text-[#F8FAFC] truncate">{breadcrumb.page}</span>
+              </nav>
 
-                  {/* List of bills */}
-                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-800/60 p-1">
-                    {todaySalesList.length === 0 ? (
-                      <div className="py-8 text-center text-slate-400">
-                        <Receipt className="w-8 h-8 mx-auto mb-2 opacity-30 text-emerald-400" />
-                        <p className="text-xs font-semibold">No sales recorded today yet.</p>
-                        <p className="text-[10px] text-slate-500 mt-0.5">Completed POS sales will show up here</p>
-                      </div>
-                    ) : (
-                      todaySalesList.map((sale, idx) => {
-                        const timeStr = sale.timestamp
-                          ? format(parseTimestamp(sale.timestamp), 'hh:mm a')
-                          : '--:--';
-                        return (
-                          <div
-                            key={sale.id || idx}
-                            onClick={() => {
-                              setIsTodaySalesOpen(false);
-                              setActiveTab('history');
-                            }}
-                            className="p-2.5 hover:bg-slate-800/60 rounded-xl transition-colors cursor-pointer flex items-center justify-between group"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <span className="w-6 h-6 rounded-lg bg-slate-800 text-slate-400 group-hover:text-emerald-300 group-hover:bg-emerald-500/10 text-[10px] font-bold flex items-center justify-center border border-slate-700/60">
-                                #{todaySalesList.length - idx}
-                              </span>
-                              <div className="min-w-0">
-                                <p className="text-xs font-bold text-slate-200 group-hover:text-emerald-300 truncate">
-                                  {sale.customerName || 'Walk-in Customer'}
-                                </p>
-                                <div className="flex items-center gap-2 text-[10px] text-slate-400">
-                                  <span>{timeStr}</span>
-                                  {sale.paymentMethod && (
-                                    <>
-                                      <span>•</span>
-                                      <span className="capitalize text-slate-400">{sale.paymentMethod}</span>
-                                    </>
-                                  )}
-                                  {sale.items?.length > 0 && (
-                                    <>
-                                      <span>•</span>
-                                      <span className="text-slate-400">{sale.items.length} {sale.items.length === 1 ? 'item' : 'items'}</span>
-                                    </>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                            <div className="text-right shrink-0 pl-2">
-                              <p className="text-xs font-black text-slate-100 group-hover:text-emerald-300">
-                                Rs. {Number(sale.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                              </p>
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-
-                  {/* Footer action to go to history */}
-                  <div className="p-2 bg-slate-900/90 border-t border-slate-800 flex items-center justify-between">
-                    <button
-                      onClick={() => {
-                        setIsTodaySalesOpen(false);
-                        setActiveTab('history');
-                      }}
-                      className="w-full py-1.5 px-3 rounded-lg bg-slate-800 hover:bg-emerald-600/20 text-slate-300 hover:text-emerald-300 text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <span>View All in Sales History</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Pending Sales Dropdown (Shown ONLY if there are pending sales) */}
-            {pendingOrders && pendingOrders.length > 0 && (
-              <div className="relative ml-1" ref={pendingSalesDropdownRef}>
+              {/* Today Sales Quick Stat Pill */}
+              <div className="relative hidden xl:block ml-2" ref={todaySalesDropdownRef}>
                 <button
-                  onClick={() => setIsPendingSalesOpen(!isPendingSalesOpen)}
-                  className="flex items-center gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 transition-all cursor-pointer shadow-sm group"
-                  title="Click to view pending sales"
+                  type="button"
+                  onClick={() => setIsTodaySalesOpen(!isTodaySalesOpen)}
+                  className="flex items-center gap-2 px-3 py-1 rounded-full bg-[#22C55E]/10 hover:bg-[#22C55E]/15 border border-[#22C55E]/25 text-[#4ADE80] transition-colors duration-150 cursor-pointer"
+                  title="Click to view today's bills"
                 >
-                  <div className="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></div>
-                  <div className="flex items-center gap-1.5 text-xs font-bold">
-                    <span className="text-slate-400 font-semibold hidden md:inline">Pending:</span>
-                    <span className="text-amber-300 font-black tracking-tight">
-                      Rs. {Number(pendingSalesSum).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 text-[10px] font-black border border-amber-500/30">
-                      {pendingOrders.length} {pendingOrders.length === 1 ? 'Sale' : 'Sales'}
-                    </span>
-                  </div>
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 text-amber-400 ${isPendingSalesOpen ? 'rotate-180' : ''}`} />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E] shrink-0" />
+                  <span className="text-[11px] font-mono font-semibold tabular-nums">
+                    Today: Rs. {Number(todaySalesSum).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                  <span className="px-1.5 py-0.2 rounded-full bg-[#22C55E]/20 text-[10px] font-semibold">
+                    {todaySalesList.length} {todaySalesList.length === 1 ? 'Bill' : 'Bills'}
+                  </span>
+                  <ChevronDown className={`w-3 h-3 transition-transform duration-150 ${isTodaySalesOpen ? 'rotate-180' : ''}`} />
                 </button>
 
-                {/* Dropdown displaying pending sales */}
-                {isPendingSalesOpen && (
-                  <div className="absolute left-0 mt-2 w-80 sm:w-96 bg-[#0c1222] border border-amber-500/40 rounded-2xl shadow-2xl overflow-hidden z-50 backdrop-blur-xl animate-in fade-in duration-150">
-                    <div className="p-3.5 bg-gradient-to-r from-amber-950/40 via-slate-900 to-slate-900 border-b border-slate-800 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
-                          <Clock className="w-4 h-4" />
+                {isTodaySalesOpen && (
+                  <div className="absolute left-0 mt-2 w-80 sm:w-96 bg-[#141B2A] border border-[#2A354D] rounded-xl shadow-2xl overflow-hidden z-50">
+                    <div className="p-3.5 bg-[#0F1521] border-b border-[#1E293B] flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-[#22C55E]/10 border border-[#22C55E]/20 flex items-center justify-center text-[#4ADE80]">
+                          <Receipt className="w-4 h-4" />
                         </div>
                         <div>
-                          <h4 className="text-xs font-black text-white tracking-wide">Pending Sales</h4>
-                          <p className="text-[10px] text-amber-400 font-semibold">
-                            {pendingOrders.length} saved pending transactions
+                          <h4 className="text-xs font-bold text-[#F8FAFC]">Today&apos;s Sales &amp; Bills</h4>
+                          <p className="text-[10px] text-[#4ADE80] font-medium">
+                            {todaySalesList.length} completed transactions
                           </p>
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="text-[10px] text-slate-400 font-semibold">Pending Total</p>
-                        <p className="text-xs font-black text-amber-300">
-                          Rs. {Number(pendingSalesSum).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        <p className="text-[10px] text-[#64748B]">Today&apos;s Net</p>
+                        <p className="text-xs font-bold text-[#4ADE80] font-mono tabular-nums">
+                          Rs. {Number(todaySalesSum).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </p>
                       </div>
                     </div>
 
-                    {/* List of pending sales */}
-                    <div className="max-h-72 overflow-y-auto divide-y divide-slate-800/60 p-1">
-                      {pendingOrders.map((order, idx) => {
-                        const timeStr = order.createdAt || order.timestamp
-                          ? format(parseTimestamp(order.createdAt || order.timestamp), 'hh:mm a')
-                          : '--:--';
-                        return (
-                          <div
-                            key={order.id || idx}
-                            className="p-2.5 hover:bg-slate-800/60 rounded-xl transition-colors flex items-center justify-between group"
-                          >
+                    <div className="max-h-72 overflow-y-auto custom-scrollbar divide-y divide-[#1F2A3F] p-1">
+                      {todaySalesList.length === 0 ? (
+                        <div className="py-8 text-center text-[#94A3B8]">
+                          <Receipt className="w-8 h-8 mx-auto mb-2 opacity-30 text-[#4ADE80]" />
+                          <p className="text-xs font-medium">No sales recorded today yet.</p>
+                        </div>
+                      ) : (
+                        todaySalesList.map((sale, idx) => {
+                          const timeStr = sale.timestamp
+                            ? format(parseTimestamp(sale.timestamp), 'hh:mm a')
+                            : '--:--';
+                          return (
                             <div
-                              className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer"
+                              key={sale.id || idx}
                               onClick={() => {
-                                setIsPendingSalesOpen(false);
-                                window.dispatchEvent(new CustomEvent('pos-resume-pending-sale', { detail: order }));
-                                setActiveTab('pos');
+                                setIsTodaySalesOpen(false);
+                                handleSelectNav('history');
                               }}
-                              title="Click to resume this sale in POS"
+                              className="p-2.5 hover:bg-[#1A2234] rounded-lg transition-colors cursor-pointer flex items-center justify-between group"
                             >
-                              <span className="w-6 h-6 rounded-lg bg-slate-800 text-amber-400 group-hover:bg-amber-500/20 text-[10px] font-bold flex items-center justify-center border border-slate-700/60 shrink-0">
-                                #{idx + 1}
-                              </span>
-                              <div className="min-w-0">
-                                <p className="text-xs font-bold text-slate-200 group-hover:text-amber-300 truncate">
-                                  {order.note || 'No Name Provided'}
-                                </p>
-                                <div className="flex items-center gap-2 text-[10px] text-slate-400">
-                                  <span>{timeStr}</span>
-                                  {order.phone && (
-                                    <>
-                                      <span>•</span>
-                                      <span className="text-slate-400">{order.phone}</span>
-                                    </>
-                                  )}
-                                  {order.items?.length > 0 && (
-                                    <>
-                                      <span>•</span>
-                                      <span className="text-slate-400">{order.items.length} {order.items.length === 1 ? 'item' : 'items'}</span>
-                                    </>
-                                  )}
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span className="w-6 h-6 rounded-md bg-[#1A2234] text-[#94A3B8] text-[10px] font-semibold flex items-center justify-center border border-[#2A354D]">
+                                  #{todaySalesList.length - idx}
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="text-xs font-semibold text-[#F8FAFC] truncate">
+                                    {sale.customerName || 'Walk-in Customer'}
+                                  </p>
+                                  <p className="text-[10px] text-[#64748B]">{timeStr}</p>
                                 </div>
                               </div>
+                              <div className="text-right shrink-0 pl-2">
+                                <p className="text-xs font-semibold font-mono tabular-nums text-[#F8FAFC]">
+                                  Rs. {getSaleTodayValue(sale).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </p>
+                                {sale.isRepair && (
+                                  <p className="text-[10px] text-[#64748B] font-mono tabular-nums">
+                                    Net Profit &bull; Bill Rs. {Number(sale.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  </p>
+                                )}
+                              </div>
                             </div>
-
-                            <div className="flex items-center gap-2 pl-2 shrink-0">
-                              <p className="text-xs font-black text-amber-300">
-                                Rs. {Number(order.totalAmount || order.total_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                              </p>
-                              <button
-                                onClick={async (e) => {
-                                  e.stopPropagation();
-                                  try {
-                                    await pendingOrderService.deletePendingOrder(order.id);
-                                    notify.success("Pending sale deleted");
-                                  } catch (err) {
-                                    console.error(err);
-                                    notify.error("Failed to delete pending sale");
-                                  }
-                                }}
-                                className="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                                title="Delete pending sale"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Total Arrears Badge in Navbar */}
-            <button
-              onClick={() => setActiveTab('customers')}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 transition-all cursor-pointer shadow-sm group"
-              title="Click to view Customer Arrears"
-            >
-              <div className="w-2 h-2 rounded-full bg-rose-500"></div>
-              <div className="flex items-center gap-1.5 text-xs font-bold">
-                <span className="text-slate-400 font-semibold hidden md:inline">Arrears:</span>
-                <span className="text-rose-300 font-black tracking-tight">
-                  Rs. {Number(totalPendingDues || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </div>
-            </button>
-          </div>
-
-          {/* Right: Round Utility Action Buttons */}
-          <div className="flex items-center justify-end gap-2 sm:gap-2.5 shrink-0">
-
-            {/* Primary Action Button (+ New Sale) */}
-            <button
-              onClick={() => {
-                if (activeTab === 'pos') {
-                  window.dispatchEvent(new CustomEvent('pos-reset-sale'));
-                } else {
-                  setActiveTab('pos');
-                }
-              }}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-blue-600/30 hover:shadow-blue-500/50 transition-all cursor-pointer"
-            >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
-              <span>New Sale</span>
-            </button>
-
-            {/* Round Notification Bell Button & Dropdown */}
-            <div className="relative" ref={notificationsRef}>
-              <button
-                onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
-                title="Notifications"
-                className={`relative w-9 h-9 rounded-full border flex items-center justify-center transition-all cursor-pointer shadow-sm ${isNotificationsOpen
-                  ? 'bg-blue-600 border-blue-500 text-white shadow-blue-500/30'
-                  : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:text-sky-400 hover:border-sky-500/40'
-                  }`}
-              >
-                <Bell className="w-4 h-4" />
-                {totalNotificationsCount > 0 && (
-                  <span className="absolute -top-1 -right-1 px-1 min-w-[17px] h-[17px] rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center shadow-md shadow-rose-500/50 animate-pulse">
-                    {totalNotificationsCount > 9 ? '9+' : totalNotificationsCount}
-                  </span>
-                )}
-              </button>
-
-              {/* Notification Popover Dropdown */}
-              {isNotificationsOpen && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-[#09152b]/98 backdrop-blur-2xl border border-sky-500/30 shadow-[0_20px_50px_rgba(0,0,0,0.85)] z-50 overflow-hidden text-slate-200 animate-in fade-in zoom-in-95 duration-150">
-
-                  {/* Dropdown Header */}
-                  <div className="p-3.5 px-4 bg-slate-900/90 border-b border-white/5 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Bell className="w-4 h-4 text-sky-400" />
-                      <span className="font-bold text-xs text-white">Notifications</span>
-                      {totalNotificationsCount > 0 && (
-                        <span className="px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">
-                          {totalNotificationsCount} new
-                        </span>
+                          );
+                        })
                       )}
                     </div>
 
-                    {newInquiries.length > 0 && (
-                      <button
-                        onClick={onMarkAllInquiriesRead}
-                        className="text-[10px] font-bold text-slate-400 hover:text-sky-300 transition-colors flex items-center gap-1 cursor-pointer"
-                        title="Mark all messages as read"
+                    <div className="p-2 bg-[#0F1521] border-t border-[#1E293B]">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="w-full"
+                        onClick={() => {
+                          setIsTodaySalesOpen(false);
+                          handleSelectNav('history');
+                        }}
                       >
-                        <Check className="w-3 h-3 text-emerald-400" />
-                        <span>Mark all read</span>
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Dropdown Body */}
-                  <div className="max-h-[360px] overflow-y-auto divide-y divide-white/5">
-
-                    {/* Customer Messages Section */}
-                    {newInquiries.length > 0 && (
-                      <div>
-                        <div className="px-4 py-1.5 bg-blue-950/40 text-[10px] font-bold uppercase tracking-wider text-sky-400 flex items-center justify-between">
-                          <span>New Customer Inquiries</span>
-                          <span>{newInquiries.length}</span>
-                        </div>
-                        {newInquiries.map((inq) => {
-                          const timeStr = inq.createdAt
-                            ? formatDistanceToNow(new Date(inq.createdAt), { addSuffix: true })
-                            : 'Just now';
-
-                          return (
-                            <div
-                              key={inq.id}
-                              onClick={() => {
-                                setActiveTab('inquiries');
-                                setIsNotificationsOpen(false);
-                              }}
-                              className="p-3 px-4 hover:bg-slate-800/60 transition-colors cursor-pointer group"
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse shrink-0" />
-                                  <span className="font-bold text-xs text-white group-hover:text-sky-300 transition-colors truncate">
-                                    {inq.name}
-                                  </span>
-                                  {inq.source === 'WhatsApp' ? (
-                                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
-                                      WA
-                                    </span>
-                                  ) : (
-                                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-sky-500/15 text-sky-400 border border-sky-500/30 shrink-0">
-                                      Web
-                                    </span>
-                                  )}
-                                </div>
-                                <span className="text-[10px] text-slate-500 whitespace-nowrap shrink-0">
-                                  {timeStr}
-                                </span>
-                              </div>
-
-                              <div className="text-[11px] font-semibold text-amber-300 mt-0.5 truncate">
-                                {inq.service}
-                              </div>
-
-                              {inq.message && (
-                                <p className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">
-                                  {inq.message}
-                                </p>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {/* Pending Sales Section */}
-                    {pendingOrders.length > 0 && (
-                      <div>
-                        <div className="px-4 py-1.5 bg-amber-950/40 text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center justify-between">
-                          <span>Pending Sales</span>
-                          <span>{pendingOrders.length}</span>
-                        </div>
-                        {pendingOrders.slice(0, 5).map((order, idx) => (
-                          <div
-                            key={order.id || idx}
-                            onClick={() => {
-                              setShowPendingOrdersModal(true);
-                              setIsNotificationsOpen(false);
-                            }}
-                            className="p-3 px-4 hover:bg-slate-800/60 transition-colors cursor-pointer group flex items-center justify-between"
-                          >
-                            <div>
-                              <div className="font-bold text-xs text-white group-hover:text-amber-300 transition-colors">
-                                {order.customerName || 'Customer Sale'}
-                              </div>
-                              <div className="text-[10px] text-slate-400 mt-0.5">
-                                {(order.items || order.cartItems || []).length} items pending
-                              </div>
-                            </div>
-                            <span className="font-mono font-bold text-xs text-amber-400">
-                              Rs {Number(order.totalAmount || order.total_amount || 0).toFixed(2)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Empty State */}
-                    {totalNotificationsCount === 0 && (
-                      <div className="py-8 px-4 text-center">
-                        <div className="w-10 h-10 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center mx-auto mb-2">
-                          <CheckCircle2 className="w-5 h-5" />
-                        </div>
-                        <p className="text-xs font-bold text-slate-300">All caught up!</p>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          No unread customer messages or pending sales.
-                        </p>
-                      </div>
-                    )}
-
-                  </div>
-
-                  {/* Dropdown Footer */}
-                  <div className="p-2.5 bg-slate-900/90 border-t border-white/5 text-center">
-                    <button
-                      onClick={() => {
-                        setActiveTab('inquiries');
-                        setIsNotificationsOpen(false);
-                      }}
-                      className="text-xs font-bold text-sky-400 hover:text-sky-300 transition-colors cursor-pointer inline-flex items-center gap-1"
-                    >
-                      <span>Open Customer Messages Center</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                </div>
-              )}
-            </div>
-
-            {/* Quick Calculator Dropdown (Round button) */}
-            <div className="relative" ref={calculatorRef}>
-              <button
-                onClick={() => setIsCalculatorOpen(!isCalculatorOpen)}
-                title="Quick Calculator"
-                className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer border ${isCalculatorOpen
-                  ? 'bg-blue-600 border-blue-500 text-white shadow-blue-500/30'
-                  : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:text-sky-400 hover:border-sky-500/40'
-                  }`}
-              >
-                <Calculator className="w-4 h-4" />
-              </button>
-
-              {isCalculatorOpen && (
-                <CalculatorDropdown onClose={() => setIsCalculatorOpen(false)} />
-              )}
-            </div>
-
-            {/* Hard Refresh Button */}
-            <button
-              onClick={handleHardRefresh}
-              title="Hard Refresh Cache"
-              className="w-9 h-9 rounded-full bg-slate-900/80 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700 flex items-center justify-center transition-all cursor-pointer group shadow-sm"
-            >
-              <RefreshCw className="w-3.5 h-3.5 group-hover:rotate-180 transition-transform duration-500" />
-            </button>
-
-            {/* User Profile Pill */}
-            {user && (
-              <div className="relative" ref={dropdownRef}>
-                <button
-                  onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                  className="flex items-center gap-2 pl-1.5 pr-3 py-1 bg-slate-900/80 border border-slate-800 hover:border-slate-700 rounded-full cursor-pointer transition-colors shadow-sm"
-                >
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-black text-xs flex items-center justify-center shadow-md">
-                    DH
-                  </div>
-                  <div className="hidden md:flex flex-col text-left -space-y-0.5">
-                    <span className="text-xs font-bold text-slate-200 leading-tight">
-                      DESH Hub
-                    </span>
-                    <span className="text-[10px] text-slate-400 font-semibold">
-                      {isAdmin ? 'System Owner' : 'Sales Cashier'}
-                    </span>
-                  </div>
-                </button>
-
-                {isDropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-52 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl py-2 z-50">
-                    <div className="px-4 py-2 border-b border-slate-800">
-                      <p className="text-xs font-bold text-slate-200 truncate">{user.email || 'DESH Admin'}</p>
-                      <p className="text-[10px] text-cyan-400">{isAdmin ? 'Administrator' : 'Staff'}</p>
+                        <span>View All in Sales History</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </Button>
                     </div>
-                    <button
-                      onClick={() => {
-                        setIsDropdownOpen(false);
-                        handleLogout();
-                      }}
-                      className="w-full flex items-center gap-2 px-4 py-2 text-xs font-semibold text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                    >
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>Log Out</span>
-                    </button>
                   </div>
                 )}
               </div>
-            )}
 
-          </div>
-        </header>
+              {/* Pending Orders Pill */}
+              {pendingOrders && pendingOrders.length > 0 && (
+                <div className="relative hidden xl:block" ref={pendingSalesDropdownRef}>
+                  <button
+                    type="button"
+                    onClick={() => setIsPendingSalesOpen(!isPendingSalesOpen)}
+                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/25 text-amber-300 transition-colors cursor-pointer text-[11px] font-mono"
+                    title="View held pending sales"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                    <span className="tabular-nums">
+                      Pending: Rs. {Number(pendingSalesSum).toLocaleString(undefined, { maximumFractionDigits: 0 })} ({pendingOrders.length})
+                    </span>
+                  </button>
 
-        {/* Content Body */}
-        <main className={`flex-1 p-2 sm:p-2.5 flex flex-col min-h-0 ${(activeTab === 'pos' || activeTab === 'repairs' || activeTab === 'history' || activeTab === 'dashboard') ? 'overflow-hidden' : 'overflow-y-auto'}`}>
-          {children}
-        </main>
+                  {isPendingSalesOpen && (
+                    <div className="absolute left-0 mt-2 w-80 sm:w-96 bg-[#141B2A] border border-[#2A354D] rounded-xl shadow-2xl overflow-hidden z-50">
+                      <div className="p-3 bg-[#0F1521] border-b border-[#1E293B] flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Clock className="w-4 h-4 text-amber-400" />
+                          <span className="text-xs font-bold text-[#F8FAFC]">Pending Sales ({pendingOrders.length})</span>
+                        </div>
+                        <span className="text-xs font-mono font-bold text-amber-300 tabular-nums">
+                          Rs. {Number(pendingSalesSum).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                      <div className="max-h-72 overflow-y-auto custom-scrollbar divide-y divide-[#1F2A3F] p-1">
+                        {pendingOrders.map((order, idx) => (
+                          <div key={order.id || idx} className="p-2.5 hover:bg-[#1A2234] rounded-lg flex items-center justify-between gap-2">
+                            <div
+                              className="min-w-0 flex-1 cursor-pointer"
+                              onClick={() => {
+                                setIsPendingSalesOpen(false);
+                                window.dispatchEvent(new CustomEvent('pos-resume-pending-sale', { detail: order }));
+                                handleSelectNav('pos');
+                              }}
+                            >
+                              <p className="text-xs font-semibold text-[#F8FAFC] truncate">{order.note || 'Held Sale'}</p>
+                              <p className="text-[10px] text-[#64748B]">{(order.items || []).length} items</p>
+                            </div>
+                            <span className="text-xs font-mono font-semibold text-amber-300 tabular-nums">
+                              Rs. {Number(order.totalAmount || order.total_amount || 0).toLocaleString()}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                try {
+                                  await pendingOrderService.deletePendingOrder(order.id);
+                                  notify.success('Pending sale deleted');
+                                } catch {
+                                  notify.error('Failed to delete pending sale');
+                                }
+                              }}
+                              className="p-1 rounded text-[#64748B] hover:text-rose-400 cursor-pointer"
+                              title="Delete pending sale"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
+              {/* Arrears Pill */}
+              {Number(totalPendingDues || 0) > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectNav('customers')}
+                  className="hidden 2xl:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/10 hover:bg-rose-500/15 border border-rose-500/25 text-rose-400 transition-colors cursor-pointer text-[11px] font-mono tabular-nums"
+                  title="View Customer Arrears"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                  <span>Arrears: Rs. {Number(totalPendingDues).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                </button>
+              )}
+            </div>
+
+            {/* Right Controls: Primary Pill CTA, Circular Icons & Profile Pill */}
+            <div className="flex items-center justify-end gap-2 shrink-0">
+
+              <a
+                href="https://desh.s.gy/docnook"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open DocNook (PDF, Print & OCR Tools)"
+                className="inline-flex items-center justify-center gap-2 pl-2 pr-3 py-1.5 rounded-full bg-[#141B2A] hover:bg-[#1A2234] border border-[#2A354D] hover:border-[#6366F1]/60 text-[#F8FAFC] hover:text-white font-semibold text-xs transition-colors duration-150 shrink-0"
+              >
+                <span className="w-5 h-5 rounded-md bg-gradient-to-br from-[#6366F1] to-[#4F46E5] flex items-center justify-center shadow-sm shrink-0">
+                  <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 text-white" fill="none">
+                    <path
+                      d="M7 4.5A2.5 2.5 0 0 1 9.5 2h6.086a1.5 1.5 0 0 1 1.06.44l2.915 2.914a1.5 1.5 0 0 1 .439 1.06V16.5A2.5 2.5 0 0 1 17.5 19h-8A2.5 2.5 0 0 1 7 16.5v-12Z"
+                      fill="currentColor"
+                    />
+                    <path
+                      d="M4.5 7.5v10A3.5 3.5 0 0 0 8 21h7"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      opacity="0.7"
+                    />
+                    <path
+                      d="M10.5 8.5h5M10.5 12h5M10.5 15.5h3"
+                      stroke="#4F46E5"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </span>
+                <span>DocNook</span>
+                <ExternalLink className="w-3 h-3 text-[#64748B] hidden md:inline shrink-0" />
+              </a>
+
+              <Button
+                variant="primary"
+                rounded="full"
+                size="md"
+                icon={Plus}
+                onClick={() => navigateToRepairView('intake')}
+              >
+                <span className="hidden sm:inline">New Repair Job</span>
+                <span className="sm:hidden">New Job</span>
+              </Button>
+
+              {/* Circular Search / Quick Jump Button */}
+              <div className="relative" ref={searchRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsSearchOpen((prev) => !prev)}
+                  title="Quick Navigation Search"
+                  className={`w-9 h-9 rounded-full border flex items-center justify-center transition-colors duration-150 cursor-pointer ${
+                    isSearchOpen
+                      ? 'bg-[#3B82F6]/15 border-[#3B82F6] text-[#60A5FA]'
+                      : 'bg-[#0F1521] border-[#1E293B] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1A2234]'
+                  }`}
+                >
+                  <Search className="w-4 h-4" />
+                </button>
+
+                {isSearchOpen && (
+                  <div className="absolute right-0 mt-2 w-72 sm:w-80 bg-[#141B2A] border border-[#2A354D] rounded-xl shadow-2xl overflow-hidden z-50">
+                    <div className="p-2.5 border-b border-[#1E293B] bg-[#0F1521]">
+                      <input
+                        type="text"
+                        autoFocus
+                        value={quickJumpQuery}
+                        onChange={(e) => setQuickJumpQuery(e.target.value)}
+                        placeholder="Jump to page or action..."
+                        className="w-full bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] rounded-lg px-3 py-1.5 text-xs text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none"
+                      />
+                    </div>
+                    <div className="max-h-64 overflow-y-auto custom-scrollbar divide-y divide-[#1F2A3F]/60 p-1">
+                      {quickJumpRoutes.length === 0 ? (
+                        <p className="py-6 text-center text-xs text-[#64748B]">No matching section</p>
+                      ) : (
+                        quickJumpRoutes.map((route) => (
+                          <button
+                            key={route.label}
+                            type="button"
+                            onClick={() => {
+                              route.action();
+                              setQuickJumpQuery('');
+                              setIsSearchOpen(false);
+                            }}
+                            className="w-full px-3 py-2 rounded-lg hover:bg-[#1A2234] text-left flex items-center justify-between text-xs cursor-pointer transition-colors"
+                          >
+                            <span className="font-medium text-[#F8FAFC]">{route.label}</span>
+                            <span className="text-[10px] text-[#64748B] font-mono">{route.category}</span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Circular Notifications Bell */}
+              <div className="relative" ref={notificationsRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
+                  title="Notifications"
+                  className={`relative w-9 h-9 rounded-full border flex items-center justify-center transition-colors duration-150 cursor-pointer ${
+                    isNotificationsOpen
+                      ? 'bg-[#3B82F6]/15 border-[#3B82F6] text-[#60A5FA]'
+                      : 'bg-[#0F1521] border-[#1E293B] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1A2234]'
+                  }`}
+                >
+                  <Bell className="w-4 h-4" />
+                  {totalNotificationsCount > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 px-1 min-w-[16px] h-[16px] rounded-full bg-[#3B82F6] text-white text-[9px] font-bold flex items-center justify-center">
+                      {totalNotificationsCount > 9 ? '9+' : totalNotificationsCount}
+                    </span>
+                  )}
+                </button>
+
+                {isNotificationsOpen && (
+                  <div className="absolute right-0 mt-2 w-[340px] sm:w-[420px] rounded-2xl bg-[#141B2A] border border-[#2A354D] shadow-2xl z-50 overflow-hidden text-[#F8FAFC]">
+                    <div className="p-3.5 px-4 bg-[#0F1521] border-b border-[#1E293B] space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Bell className="w-4 h-4 text-[#60A5FA]" />
+                          <span className="font-bold text-xs text-[#F8FAFC]">Notification Center</span>
+                          {totalNotificationsCount > 0 && (
+                            <span className="px-2 py-0.5 text-[10px] font-semibold font-mono rounded-full bg-[#3B82F6]/15 text-[#60A5FA] border border-[#3B82F6]/30">
+                              {totalNotificationsCount}
+                            </span>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={totalNotificationsCount === 0}
+                          onClick={() => {
+                            if (onMarkAllInquiriesRead && newInquiries.length > 0) onMarkAllInquiriesRead();
+                            if (onMarkAllSmartAlertsRead) onMarkAllSmartAlertsRead();
+                            notify.success('All notifications marked as read');
+                          }}
+                          className={`text-[10px] font-semibold px-2.5 py-1 rounded-lg border transition-colors flex items-center gap-1 ${
+                            totalNotificationsCount > 0
+                              ? 'bg-[#22C55E]/15 hover:bg-[#22C55E]/25 border-[#22C55E]/30 text-[#4ADE80] cursor-pointer'
+                              : 'bg-[#141B2A] border-[#1F2A3F] text-[#64748B] opacity-60 cursor-not-allowed'
+                          }`}
+                        >
+                          <Check className="w-3 h-3" />
+                          <span>Mark all as read</span>
+                        </button>
+                      </div>
+
+                      {/* Filter Tabs inside Notification Center */}
+                      <div className="flex items-center gap-1 bg-[#141B2A] p-0.5 rounded-lg border border-[#1F2A3F]">
+                        {[
+                          { key: 'all', label: 'All' },
+                          { key: 'dues', label: `Dues (${overdueDebtors.length})` },
+                          { key: 'alerts', label: `Daily (${smartAlerts.length})` },
+                          { key: 'inbox', label: `Inbox (${newInquiries.length + pendingOrders.length})` }
+                        ].map((tab) => (
+                          <button
+                            key={tab.key}
+                            type="button"
+                            onClick={() => setNotifFilterTab(tab.key)}
+                            className={`flex-1 py-1 px-1.5 rounded-md text-[10px] font-medium transition-colors cursor-pointer truncate ${
+                              notifFilterTab === tab.key
+                                ? 'bg-[#3B82F6] text-white font-semibold'
+                                : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="max-h-[380px] overflow-y-auto custom-scrollbar divide-y divide-[#1F2A3F]">
+                      {/* 1. OVERDUE CUSTOMER DUES + WHATSAPP REMINDER BUTTONS */}
+                      {(notifFilterTab === 'all' || notifFilterTab === 'dues') && overdueDebtors.length > 0 && (
+                        <div>
+                          <div className="px-4 py-1.5 bg-[#0F1521]/70 text-[10px] font-semibold uppercase tracking-wider text-rose-400 flex items-center justify-between">
+                            <span>Overdue Customer Dues</span>
+                            <span>{overdueDebtors.length}</span>
+                          </div>
+                          {overdueDebtors.map((debtor) => (
+                            <div
+                              key={debtor.id}
+                              className="p-3 px-4 hover:bg-[#1A2234]/70 transition-colors flex items-center justify-between gap-3"
+                            >
+                              <div
+                                className="min-w-0 flex-1 cursor-pointer"
+                                onClick={() => {
+                                  handleSelectNav('customers');
+                                  setIsNotificationsOpen(false);
+                                }}
+                              >
+                                <div className="flex items-center gap-2">
+                                  <span className="font-semibold text-xs text-[#F8FAFC] truncate">{debtor.name}</span>
+                                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/25 shrink-0">
+                                    {debtor.daysOverdue} {debtor.daysOverdue === 1 ? 'day' : 'days'} due
+                                  </span>
+                                </div>
+                                <div className="text-[11px] font-mono font-semibold text-amber-300 mt-0.5 tabular-nums">
+                                  Rs. {Number(debtor.amount).toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                                  {debtor.phone ? ` • ${debtor.phone}` : ' • No phone'}
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (onSendDueWhatsApp) onSendDueWhatsApp(debtor);
+                                }}
+                                title={debtor.phone ? `Send WhatsApp reminder to ${debtor.name}` : 'Open customer to add phone'}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#22C55E]/15 hover:bg-[#22C55E]/25 border border-[#22C55E]/35 text-[#4ADE80] text-[11px] font-semibold transition-colors cursor-pointer shrink-0"
+                              >
+                                <WhatsAppIcon className="w-3.5 h-3.5 shrink-0" />
+                                <span>Remind</span>
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* 2. SMART DAILY DIGESTS, MILESTONES & 10 PM SUMMARIES */}
+                      {(notifFilterTab === 'all' || notifFilterTab === 'alerts') && smartAlerts.length > 0 && (
+                        <div>
+                          <div className="px-4 py-1.5 bg-[#0F1521]/70 text-[10px] font-semibold uppercase tracking-wider text-cyan-400 flex items-center justify-between">
+                            <span>Daily Alerts &amp; Milestones</span>
+                            <span>{smartAlerts.length}</span>
+                          </div>
+                          {smartAlerts.map((alert) => (
+                            <div
+                              key={alert.id}
+                              onClick={() => {
+                                if (alert.actionTab) {
+                                  handleSelectNav(alert.actionTab);
+                                  setIsNotificationsOpen(false);
+                                }
+                              }}
+                              className={`p-3 px-4 hover:bg-[#1A2234]/70 transition-colors flex items-start justify-between gap-2.5 ${
+                                alert.actionTab ? 'cursor-pointer' : ''
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2">
+                                  {!alert.read && <span className="w-2 h-2 rounded-full bg-[#3B82F6] shrink-0" />}
+                                  <span className="font-semibold text-xs text-[#F8FAFC] truncate">{alert.title}</span>
+                                </div>
+                                <p className="text-[11px] text-[#94A3B8] mt-0.5 leading-relaxed">{alert.message}</p>
+                                {alert.createdAt && (
+                                  <span className="text-[10px] text-[#64748B] font-mono mt-1 block">
+                                    {formatDistanceToNow(new Date(alert.createdAt), { addSuffix: true })}
+                                  </span>
+                                )}
+                              </div>
+                              {onDismissSmartAlert && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onDismissSmartAlert(alert.id);
+                                  }}
+                                  className="text-[#64748B] hover:text-[#F8FAFC] p-1 rounded cursor-pointer shrink-0"
+                                  title="Dismiss alert"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* 3. CUSTOMER INQUIRIES */}
+                      {(notifFilterTab === 'all' || notifFilterTab === 'inbox') && newInquiries.length > 0 && (
+                        <div>
+                          <div className="px-4 py-1.5 bg-[#0F1521]/70 text-[10px] font-semibold uppercase tracking-wider text-[#60A5FA] flex items-center justify-between">
+                            <span>New Customer Inquiries</span>
+                            <span>{newInquiries.length}</span>
+                          </div>
+                          {newInquiries.map((inq) => {
+                            const timeStr = inq.createdAt
+                              ? formatDistanceToNow(new Date(inq.createdAt), { addSuffix: true })
+                              : 'Just now';
+
+                            return (
+                              <div
+                                key={inq.id}
+                                onClick={() => {
+                                  handleSelectNav('inquiries');
+                                  setIsNotificationsOpen(false);
+                                }}
+                                className="p-3 px-4 hover:bg-[#1A2234] transition-colors cursor-pointer"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <span className="font-semibold text-xs text-[#F8FAFC] truncate">{inq.name}</span>
+                                  <span className="text-[10px] text-[#64748B] whitespace-nowrap">{timeStr}</span>
+                                </div>
+                                <div className="text-[11px] font-medium text-amber-300 mt-0.5 truncate">{inq.service}</div>
+                                {inq.message && (
+                                  <p className="text-[11px] text-[#94A3B8] line-clamp-1 mt-0.5">{inq.message}</p>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* 4. PENDING SALES */}
+                      {(notifFilterTab === 'all' || notifFilterTab === 'inbox') && pendingOrders.length > 0 && (
+                        <div>
+                          <div className="px-4 py-1.5 bg-[#0F1521]/70 text-[10px] font-semibold uppercase tracking-wider text-amber-400 flex items-center justify-between">
+                            <span>Pending Sales</span>
+                            <span>{pendingOrders.length}</span>
+                          </div>
+                          {pendingOrders.slice(0, 5).map((order, idx) => (
+                            <div
+                              key={order.id || idx}
+                              onClick={() => {
+                                setShowPendingOrdersModal(true);
+                                setIsNotificationsOpen(false);
+                              }}
+                              className="p-3 px-4 hover:bg-[#1A2234] transition-colors cursor-pointer flex items-center justify-between"
+                            >
+                              <div>
+                                <div className="font-semibold text-xs text-[#F8FAFC]">{order.customerName || 'Customer Sale'}</div>
+                                <div className="text-[10px] text-[#64748B] mt-0.5">{(order.items || order.cartItems || []).length} items pending</div>
+                              </div>
+                              <span className="font-mono font-semibold text-xs text-amber-400 tabular-nums">
+                                Rs {Number(order.totalAmount || order.total_amount || 0).toFixed(2)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {((notifFilterTab === 'all' &&
+                        newInquiries.length === 0 &&
+                        pendingOrders.length === 0 &&
+                        smartAlerts.length === 0 &&
+                        overdueDebtors.length === 0) ||
+                        (notifFilterTab === 'dues' && overdueDebtors.length === 0) ||
+                        (notifFilterTab === 'alerts' && smartAlerts.length === 0) ||
+                        (notifFilterTab === 'inbox' && newInquiries.length === 0 && pendingOrders.length === 0)) && (
+                        <div className="py-8 px-4 text-center">
+                          <div className="w-10 h-10 rounded-full bg-[#22C55E]/10 text-[#4ADE80] border border-[#22C55E]/20 flex items-center justify-center mx-auto mb-2">
+                            <CheckCircle2 className="w-5 h-5" />
+                          </div>
+                          <p className="text-xs font-semibold text-[#F8FAFC]">All caught up!</p>
+                          <p className="text-[11px] text-[#64748B] mt-0.5">No notifications in this category right now.</p>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="p-2.5 bg-[#0F1521] border-t border-[#1E293B] flex items-center justify-between gap-2 px-4">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleSelectNav('customers');
+                          setIsNotificationsOpen(false);
+                        }}
+                        className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 transition-colors cursor-pointer"
+                      >
+                        Customers &amp; Dues
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleSelectNav('inquiries');
+                          setIsNotificationsOpen(false);
+                        }}
+                        className="text-[11px] font-semibold text-[#60A5FA] hover:text-[#93C5FD] transition-colors cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <span>Messages Center</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Circular Apps / Quick Tools Grid Button */}
+              <div className="relative" ref={appsGridRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsAppsGridOpen((prev) => !prev)}
+                  title="Quick Tools & Counters"
+                  className={`w-9 h-9 rounded-full border flex items-center justify-center transition-colors duration-150 cursor-pointer ${
+                    isAppsGridOpen
+                      ? 'bg-[#3B82F6]/15 border-[#3B82F6] text-[#60A5FA]'
+                      : 'bg-[#0F1521] border-[#1E293B] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1A2234]'
+                  }`}
+                >
+                  <LayoutGrid className="w-4 h-4" />
+                </button>
+
+                {isAppsGridOpen && (
+                  <div className="absolute right-0 mt-2 w-72 bg-[#141B2A] border border-[#2A354D] rounded-xl shadow-2xl p-3 z-50 space-y-2.5">
+                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAppsGridOpen(false);
+                          handleSelectNav('history');
+                        }}
+                        className="p-2.5 rounded-lg bg-[#0F1521] border border-[#1E293B] hover:border-[#22C55E]/40 text-left cursor-pointer"
+                      >
+                        <span className="text-[10px] text-[#64748B] block">Today&apos;s Sales</span>
+                        <span className="font-mono font-bold text-[#4ADE80] tabular-nums">
+                          Rs. {Number(todaySalesSum).toLocaleString()}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAppsGridOpen(false);
+                          handleSelectNav('customers');
+                        }}
+                        className="p-2.5 rounded-lg bg-[#0F1521] border border-[#1E293B] hover:border-rose-400/40 text-left cursor-pointer"
+                      >
+                        <span className="text-[10px] text-[#64748B] block">Arrears</span>
+                        <span className="font-mono font-bold text-rose-400 tabular-nums">
+                          Rs. {Number(totalPendingDues || 0).toLocaleString()}
+                        </span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#1F2A3F] text-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAppsGridOpen(false);
+                          setIsCalculatorOpen(true);
+                        }}
+                        className="flex items-center gap-2 px-2.5 py-2 rounded-lg bg-[#1A2234] hover:bg-[#232D44] text-[#CBD5E1] cursor-pointer"
+                      >
+                        <Calculator className="w-3.5 h-3.5 text-[#60A5FA]" />
+                        <span>Calculator</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAppsGridOpen(false);
+                          handleHardRefresh();
+                        }}
+                        className="flex items-center gap-2 px-2.5 py-2 rounded-lg bg-[#1A2234] hover:bg-[#232D44] text-[#CBD5E1] cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5 text-[#60A5FA]" />
+                        <span>Sync Cache</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAppsGridOpen(false);
+                          handleSelectNav('pos');
+                        }}
+                        className="flex items-center gap-2 px-2.5 py-2 rounded-lg bg-[#1A2234] hover:bg-[#232D44] text-[#CBD5E1] cursor-pointer"
+                      >
+                        <ShoppingCart className="w-3.5 h-3.5 text-[#22C55E]" />
+                        <span>Open POS</span>
+                      </button>
+
+                      <a
+                        href="/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setIsAppsGridOpen(false)}
+                        className="flex items-center gap-2 px-2.5 py-2 rounded-lg bg-[#1A2234] hover:bg-[#232D44] text-[#CBD5E1]"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 text-[#94A3B8]" />
+                        <span>Public Site</span>
+                      </a>
+                    </div>
+                  </div>
+                )}
+
+                {isCalculatorOpen && (
+                  <div ref={calculatorRef} className="relative">
+                    <CalculatorDropdown onClose={() => setIsCalculatorOpen(false)} />
+                  </div>
+                )}
+              </div>
+
+              {/* User Profile Pill */}
+              {user && (
+                <div className="relative pl-1" ref={dropdownRef}>
+                  <button
+                    type="button"
+                    onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                    className="flex items-center gap-2.5 cursor-pointer group"
+                  >
+                    <div className="w-9 h-9 rounded-full bg-[#1E293B] border border-[#334155] group-hover:border-[#3B82F6]/60 text-[#F8FAFC] font-bold text-xs flex items-center justify-center shrink-0 transition-colors">
+                      DH
+                    </div>
+                    <div className="hidden md:flex flex-col text-left leading-tight">
+                      <span className="text-xs font-semibold text-[#F8FAFC] group-hover:text-[#60A5FA] transition-colors">
+                        Admin
+                      </span>
+                      <span className="text-[10px] text-[#64748B] font-medium">
+                        {isAdmin ? 'System Owner' : 'Sales Cashier'}
+                      </span>
+                    </div>
+                  </button>
+
+                  {isDropdownOpen && (
+                    <div className="absolute right-0 mt-2 w-52 bg-[#141B2A] border border-[#2A354D] rounded-xl shadow-2xl py-1.5 z-50">
+                      <div className="px-3.5 py-2 border-b border-[#1F2A3F]">
+                        <p className="text-xs font-semibold text-[#F8FAFC] truncate">{user.email || 'DESH Admin'}</p>
+                        <p className="text-[10px] text-[#60A5FA] font-medium">{isAdmin ? 'System Owner' : 'Staff'}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsDropdownOpen(false);
+                          handleLogout();
+                        }}
+                        className="w-full flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>Log Out</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+            </div>
+          </header>
+
+          {/* Content Body */}
+          <main className={`flex-1 bg-[#0B0F17] p-3 sm:p-4 flex flex-col min-h-0 ${(activeTab === 'pos' || activeTab === 'repairs' || activeTab === 'history' || activeTab === 'dashboard') ? 'overflow-hidden' : 'overflow-y-auto custom-scrollbar'}`}>
+            {children}
+          </main>
+
+        </div>
       </div>
+
+      {/* About System Modal */}
+      {isAboutOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setIsAboutOpen(false)}
+        >
+          <div
+            className="w-full max-w-md bg-[#141B2A] border border-[#2A354D] rounded-2xl shadow-2xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#1F2A3F] pb-3.5">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#0F1B35] p-1.5 border border-white/10 flex items-center justify-center shrink-0">
+                  <img src="/pwa-192x192.png" alt="DESH Logo" className="w-full h-full object-contain" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-[#F8FAFC]">{VERSION_INFO.appName}</h3>
+                  <p className="text-[11px] text-[#94A3B8]">PC Repairs, POS &amp; Business Management</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAboutOpen(false)}
+                className="p-1.5 rounded-lg text-[#94A3B8] hover:text-white hover:bg-[#1A2234] transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <div className="bg-[#0F1521] border border-[#1E293B] rounded-xl p-3">
+                <span className="text-[10px] text-[#64748B] block uppercase font-semibold">Version</span>
+                <span className="font-mono font-bold text-[#60A5FA] mt-0.5 block">v{VERSION_INFO.version}</span>
+              </div>
+              <div className="bg-[#0F1521] border border-[#1E293B] rounded-xl p-3">
+                <span className="text-[10px] text-[#64748B] block uppercase font-semibold">Channel</span>
+                <span className="font-medium text-[#22C55E] mt-0.5 block">{VERSION_INFO.channel}</span>
+              </div>
+              <div className="bg-[#0F1521] border border-[#1E293B] rounded-xl p-3 col-span-2 flex items-center justify-between">
+                <span className="text-[10px] text-[#64748B] uppercase font-semibold">Release Date</span>
+                <span className="font-mono text-[#CBD5E1]">{VERSION_INFO.releaseDate}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <a
+                href="/about"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#60A5FA] hover:text-[#93C5FD] transition-colors"
+              >
+                <span>Open Public About Page</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+              <Button size="sm" variant="secondary" onClick={() => setIsAboutOpen(false)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

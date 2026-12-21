@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowUp } from 'lucide-react';
 
@@ -36,12 +36,9 @@ export default function ScrollToTop() {
           onClick={scrollToTop}
           aria-label="Scroll to top"
           title="Back to top (ඉහළට යන්න)"
-          className="fixed bottom-21 right-5 sm:bottom-23 sm:right-6 z-50 w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[#07152b]/90 backdrop-blur-md border border-sky-400/40 text-sky-400 hover:text-white hover:bg-sky-500 hover:border-sky-300 shadow-[0_10px_30px_rgba(0,0,0,0.7),0_0_20px_rgba(56,189,248,0.35)] transition-all duration-300 flex items-center justify-center group cursor-pointer select-none active:scale-95"
+          className="fixed bottom-21 right-5 sm:bottom-23 sm:right-6 z-50 w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-[#141B2A]/95 border border-[#2A354D] text-[#60A5FA] hover:text-white hover:bg-[#3B82F6] hover:border-[#3B82F6] shadow-xl transition-colors flex items-center justify-center group cursor-pointer select-none active:scale-95"
         >
-          <ArrowUp className="w-5 h-5 group-hover:-translate-y-1 transition-transform stroke-[2.5]" />
-          
-          {/* Subtle Ambient Pulse Ring */}
-          <span className="absolute inset-0 rounded-2xl border border-sky-400/30 animate-ping opacity-25 pointer-events-none" />
+          <ArrowUp className="w-5 h-5 group-hover:-translate-y-0.5 transition-transform stroke-[2.5]" />
         </motion.button>
       )}
     </AnimatePresence>

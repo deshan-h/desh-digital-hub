@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy, useCallback, useMemo } from 'react';
+import { useState, useEffect, Suspense, lazy, useCallback, useMemo } from 'react';
 import { 
   authService, 
   salesService, 
@@ -9,8 +9,9 @@ import {
   inquiryService 
 } from '../../services/supabaseService';
 import { format } from 'date-fns';
-import { parseTimestamp } from '../../utils/helpers';
+import { parseTimestamp, getSaleTodayValue } from '../../utils/helpers';
 import { notify } from '../../utils/toast';
+import { useSmartNotifications } from '../../hooks/useSmartNotifications';
 
 // Components
 
@@ -59,7 +60,7 @@ export default function Admin() {
   const [password, setPassword] = useState(() => {
     const saved = localStorage.getItem('desh_remember_pass');
     if (saved) {
-      try { return atob(saved); } catch (e) { return ''; }
+      try { return atob(saved); } catch { return ''; }
     }
     return '';
   });
@@ -92,11 +93,10 @@ export default function Admin() {
   }, [salesHistory]);
 
   const todaySalesSum = useMemo(() => {
-    return todaySalesList.reduce((sum, s) => sum + Number(s.amount || 0), 0);
+    return todaySalesList.reduce((sum, s) => sum + getSaleTodayValue(s), 0);
   }, [todaySalesList]);
   const [customersList, setCustomersList] = useState(() => safeCacheGet('customersList', []));
   const [posCategories, setPosCategories] = useState(() => safeCacheGet('posCategories', []));
-  const [chartData, setChartData] = useState(() => safeCacheGet('chartData', []));
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [totalPendingDues, setTotalPendingDues] = useState(() => safeCacheGet('totalPendingDues', 0));
   const [customerDuesList, setCustomerDuesList] = useState(() => safeCacheGet('customerDuesList', []));
@@ -111,6 +111,23 @@ export default function Admin() {
 
   const newInquiries = useMemo(() => inquiries.filter(i => i.status === 'new'), [inquiries]);
   const newInquiriesCount = newInquiries.length;
+
+  const {
+    smartAlerts,
+    overdueDebtors,
+    duesUnreadCount,
+    dismissAlert,
+    markAllAlertsRead,
+    sendDueWhatsAppReminder
+  } = useSmartNotifications({
+    user,
+    salesHistory,
+    todaySalesSum,
+    todaySalesList,
+    customersList,
+    customerDuesList,
+    setActiveTab
+  });
 
   const isAdmin = user?.email === 'admin@desh.lk';
 
@@ -269,7 +286,6 @@ export default function Admin() {
         revenue: aggregatedData[date]
       })).reverse(); // Oldest to newest for the chart
 
-      setChartData(formattedChartData);
       safeCacheSet('chartData', formattedChartData.slice(-60));
     } catch (error) {
       console.error("Error fetching sales: ", error);
@@ -508,7 +524,9 @@ export default function Admin() {
 
     try {
       const cleanCartItems = cart.map(item => {
-        const { CatIcon, catColor, ...cleanItem } = item;
+        const cleanItem = { ...item };
+        delete cleanItem.CatIcon;
+        delete cleanItem.catColor;
         return cleanItem;
       });
 
@@ -658,6 +676,12 @@ export default function Admin() {
         inquiries={inquiries}
         newInquiriesCount={newInquiriesCount}
         onMarkAllInquiriesRead={handleMarkAllInquiriesRead}
+        smartAlerts={smartAlerts}
+        overdueDebtors={overdueDebtors}
+        duesUnreadCount={duesUnreadCount}
+        onDismissSmartAlert={dismissAlert}
+        onMarkAllSmartAlertsRead={markAllAlertsRead}
+        onSendDueWhatsApp={sendDueWhatsAppReminder}
       >
         <Suspense fallback={<Loader />}>
           {activeTab === 'dashboard' && (
@@ -702,9 +726,7 @@ export default function Admin() {
               pendingOrders={pendingOrders}
               showPendingOrdersModal={showPendingOrdersModal}
               setShowPendingOrdersModal={setShowPendingOrdersModal}
-              todaySalesSum={salesHistory
-                .filter(s => s.timestamp && parseTimestamp(s.timestamp).toDateString() === new Date().toDateString())
-                .reduce((sum, s) => sum + Number(s.amount), 0)}
+              todaySalesSum={todaySalesSum}
               totalPendingDues={totalPendingDues}
             />
           )}

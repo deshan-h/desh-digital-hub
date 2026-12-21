@@ -89,14 +89,14 @@ export const normalizeToInvoiceData = (source = {}, options = {}) => {
 
   // Payment Status & Method (initial variables, resolved fully after grandTotal)
   let isCredit = Boolean(source.isCredit);
-  let advancePaid = Number(source.advance ?? source.advancePaid ?? source.paidAmount ?? 0);
+  let advancePaid = Number(source.advance ?? source.advancePaid ?? source.advancePayment ?? source.paidAmount ?? 0);
   let balanceDue = Number(source.balanceDue ?? source.balance ?? 0);
   let paymentMethod = source.paymentMethod || '';
   let paymentStatus = source.paymentStatus || '';
 
   // Service Category & Reference Text
   let serviceCategory = 'Digital Hub & Retail Services';
-  let referenceText = source.referenceText || source.refNo || '';
+  let referenceText;
 
   if (isUtility) {
     serviceCategory = 'Utility & Bill Payments';
@@ -104,8 +104,9 @@ export const normalizeToInvoiceData = (source = {}, options = {}) => {
     referenceText = acc ? `Account / Ref: #${acc}` : 'Online Verified Utility Settlement';
   } else if (isRepair) {
     serviceCategory = 'Computer & Hardware Repair';
-    const dev = `${source.brand || ''} ${source.model || ''}`.trim();
-    referenceText = dev ? `Device: ${dev} ${source.serialNo ? `/ S/N: ${source.serialNo}` : ''}` : 'Hardware Diagnostic & Repair';
+    const dev = source.brandModel || `${source.brand || ''} ${source.model || ''}`.trim() || source.deviceType || '';
+    const ser = source.serialNo || source.serial || '';
+    referenceText = dev ? `Device: ${dev}${ser ? ` / S/N: ${ser}` : ''}` : 'Hardware Diagnostic & Repair';
   } else {
     referenceText = source.referenceText || `Ref: #${invoiceNo.replace('#', '')} / Verified Order`;
   }
@@ -146,15 +147,33 @@ export const normalizeToInvoiceData = (source = {}, options = {}) => {
   } else if (isRepair) {
     if (Array.isArray(source.parts) && source.parts.length > 0) {
       source.parts.forEach(p => {
+        const unit = Number(p.sellingPrice ?? p.price ?? p.unitPrice ?? 0);
+        const qty = Number(p.qty || 1);
         items.push({
           name: p.name || 'Replacement Hardware Part',
           subline: p.warranty ? `Warranty: ${p.warranty}` : (p.serialNo ? `S/N: ${p.serialNo}` : ''),
           category: 'Hardware Part',
-          qty: Number(p.qty || 1),
-          unitPrice: Number(p.price || p.unitPrice || 0),
-          total: Number(p.price || p.unitPrice || 0) * Number(p.qty || 1)
+          qty,
+          unitPrice: unit,
+          total: unit * qty
         });
       });
+    }
+
+    if (Array.isArray(source.calcItems) && source.calcItems.length > 0) {
+      source.calcItems
+        .filter((ci) => ci && (ci.desc?.trim() || Number(ci.amount || 0) > 0))
+        .forEach((ci) => {
+          const unit = Number(ci.amount || 0);
+          items.push({
+            name: ci.desc?.trim() || 'Repair Component / Service',
+            subline: 'Component / Technical Service',
+            category: 'Repair Item',
+            qty: 1,
+            unitPrice: unit,
+            total: unit
+          });
+        });
     }
 
     if (Array.isArray(source.services) && source.services.length > 0) {
@@ -171,16 +190,18 @@ export const normalizeToInvoiceData = (source = {}, options = {}) => {
     }
 
     if (items.length === 0) {
-      const devName = `${source.deviceType || 'Computer / Device'} Repair - ${source.brand || ''} ${source.model || ''}`.trim();
-      const issue = source.issueDescription || source.problem || 'Hardware Diagnostic & Repair';
-      const serialPart = source.serialNo ? `S/N: ${source.serialNo}` : '';
+      const devName = source.brandModel
+        ? `${source.deviceCategory || source.deviceType || 'Computer'} Repair - ${source.brandModel}`
+        : `${source.deviceType || 'Computer / Device'} Repair - ${source.brand || ''} ${source.model || ''}`.trim();
+      const issue = source.repairEstimation || source.issueDescription || source.issue || source.problem || 'Hardware Diagnostic & Repair';
+      const serialPart = (source.serialNo || source.serial) ? `S/N: ${source.serialNo || source.serial}` : '';
       const sublineParts = [issue, serialPart].filter(Boolean).join(' | ');
-      const subtotalAmt = Number(source.subTotal || source.amount || source.price || 0);
+      const subtotalAmt = Number(source.subTotal || (isEstimate ? source.estCost : (source.finalTotal || source.estCost)) || source.amount || source.price || 0);
 
       items.push({
         name: devName || 'Technical Service & Repair',
         subline: sublineParts,
-        category: 'Hardware Service',
+        category: isEstimate ? 'Repair Estimate' : 'Hardware Service',
         qty: 1,
         unitPrice: subtotalAmt,
         total: subtotalAmt
@@ -234,7 +255,7 @@ export const normalizeToInvoiceData = (source = {}, options = {}) => {
   }
 
   // Subtotal before discount
-  let subtotal = 0;
+  let subtotal;
   if (itemsSum > 0) {
     subtotal = itemsSum;
   } else if (Number(source.subtotal || source.subTotal || 0) > 0) {

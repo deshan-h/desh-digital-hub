@@ -32,24 +32,21 @@ export default function Home() {
 
   return (
     <MainLayout>
-      <div className="bg-[#050c18] text-slate-200">
+      <div className="bg-[#0B0F17] text-[#F8FAFC]">
 
         {/* Top Hero Section */}
-        <section id="home" className="relative flex flex-col items-center pt-3 sm:pt-8 md:pt-12 pb-6 sm:pb-8 overflow-hidden">
-          {/* Ambient Glowing Orbs */}
-          <div className="absolute bottom-[-10%] right-[-10%] w-[40rem] h-[40rem] bg-indigo-500/10 rounded-full blur-[160px] pointer-events-none mix-blend-screen" />
-
-          {/* Subtle Tech Grid */}
+        <section id="home" className="relative flex flex-col items-center pt-4 sm:pt-8 md:pt-12 pb-6 sm:pb-8 overflow-hidden">
+          {/* Subtle Architectural Grid */}
           <div
-            className="absolute inset-0 opacity-15 pointer-events-none"
+            className="absolute inset-0 opacity-20 pointer-events-none"
             style={{
               backgroundImage: `
-                linear-gradient(to right, rgba(255,255,255,0.05) 1px, transparent 1px),
-                linear-gradient(to bottom, rgba(255,255,255,0.05) 1px, transparent 1px)
+                linear-gradient(to right, rgba(59,130,246,0.08) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(59,130,246,0.08) 1px, transparent 1px)
               `,
-              backgroundSize: '40px 40px',
-              maskImage: 'radial-gradient(ellipse 80% 80% at 50% 50%, black 20%, transparent 100%)',
-              WebkitMaskImage: 'radial-gradient(ellipse 80% 80% at 50% 50%, black 20%, transparent 100%)'
+              backgroundSize: '44px 44px',
+              maskImage: 'radial-gradient(ellipse 80% 70% at 50% 45%, black 20%, transparent 100%)',
+              WebkitMaskImage: 'radial-gradient(ellipse 80% 70% at 50% 45%, black 20%, transparent 100%)'
             }}
           />
 

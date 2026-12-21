@@ -1,4 +1,3 @@
-import React from 'react';
 import { motion } from 'framer-motion';
 import { 
   Printer, 
@@ -53,11 +52,7 @@ export default function About() {
   ];
 
   return (
-    <section id="about" className="py-20 md:py-24 relative overflow-hidden bg-[#060e1a] border-t border-sky-500/10">
-      
-      {/* Background Ambient Glows */}
-      <div className="absolute top-1/2 left-0 w-96 h-96 bg-sky-600/5 rounded-full blur-[140px] pointer-events-none -z-10" />
-      <div className="absolute bottom-0 right-0 w-96 h-96 bg-indigo-600/5 rounded-full blur-[140px] pointer-events-none -z-10" />
+    <section id="about" className="py-20 md:py-24 relative overflow-hidden bg-[#0B0F17] border-t border-[#1E293B]">
 
       <div className="container mx-auto px-4 md:px-6 max-w-7xl relative z-10">
         
@@ -72,75 +67,72 @@ export default function About() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.5 }}
-            className="lg:col-span-5 flex flex-col justify-between p-5 sm:p-8 md:p-9 rounded-[28px] bg-gradient-to-b from-[#0a1b33] via-[#08162b] to-[#050f1f] border border-sky-400/25 shadow-2xl backdrop-blur-xl relative overflow-hidden"
+            className="lg:col-span-5 flex flex-col justify-between p-5 sm:p-8 md:p-9 rounded-2xl bg-[#141B2A] border border-[#1F2A3F] relative overflow-hidden"
           >
-            {/* Ambient Accent Light */}
-            <div className="absolute -top-20 -left-20 w-64 h-64 bg-sky-500/15 rounded-full blur-3xl pointer-events-none" />
-
             <div className="relative z-10">
               {/* Badge */}
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-sky-500/10 border border-sky-400/30 text-sky-300 text-xs font-bold uppercase tracking-wider mb-5">
-                <Award className="w-4 h-4 text-emerald-400 shrink-0" />
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#3B82F6]/10 border border-[#3B82F6]/25 text-[#60A5FA] text-xs font-bold uppercase tracking-wider mb-5">
+                <Award className="w-4 h-4 text-[#22C55E] shrink-0" />
                 <span>Why Choose DESH Digital Hub</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse ml-0.5" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E] animate-pulse ml-0.5" />
               </div>
 
               {/* Heading */}
-              <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-white tracking-tight leading-tight mb-3">
+              <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-[#F8FAFC] tracking-tight leading-tight mb-3">
                 විශ්වාසදායී තාක්ෂණය සහ{' '}
-                <span className="text-sky-400">උසස් පාරිභෝගික සේවාව</span>
+                <span className="text-[#38BDF8]">උසස් පාරිභෝගික සේවාව</span>
               </h2>
 
               {/* Subtitle */}
-              <p className="text-xs sm:text-sm text-slate-300 font-normal leading-relaxed mb-6">
+              <p className="text-xs sm:text-sm text-[#94A3B8] font-normal leading-relaxed mb-6">
                 අපගේ මධ්‍යස්ථානය සතු නවීන තාක්ෂණික උපකරණ සහ වසර 6+ ක අඛණ්ඩ විශ්වාසය හරහා ඔබගේ සෑම ඩිජිටල් අවශ්‍යතාවක්ම ඉහළම ප්‍රමිතියෙන් හා කඩිනමින් ඉටු කරනු ලැබේ.
               </p>
 
               {/* Core Quality & Trust Guarantees */}
               <div className="space-y-3 mb-6">
-                <div className="flex items-start gap-3 p-3 rounded-2xl bg-white/[0.03] border border-sky-500/15">
-                  <div className="w-8 h-8 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-400 shrink-0 mt-0.5">
+                <div className="flex items-start gap-3 p-3 rounded-xl bg-[#0F1521] border border-[#1E293B]">
+                  <div className="w-8 h-8 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/30 flex items-center justify-center text-[#60A5FA] shrink-0 mt-0.5">
                     <ShieldCheck className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <span className="text-xs font-bold text-white block">100% පුද්ගලිකත්ව ආරක්ෂාව</span>
-                    <span className="text-[11px] text-slate-400 block mt-0.5">
+                    <span className="text-xs font-bold text-[#F8FAFC] block">100% පුද්ගලිකත්ව ආරක්ෂාව</span>
+                    <span className="text-[11px] text-[#94A3B8] block mt-0.5">
                       පාරිභෝගික ලේඛන සහ ඡායාරූප වල උපරිම රහස්‍යභාවය සුරැකේ.
                     </span>
                   </div>
                 </div>
 
-                <div className="flex items-start gap-3 p-3 rounded-2xl bg-white/[0.03] border border-sky-500/15">
-                  <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center text-emerald-400 shrink-0 mt-0.5">
+                <div className="flex items-start gap-3 p-3 rounded-xl bg-[#0F1521] border border-[#1E293B]">
+                  <div className="w-8 h-8 rounded-lg bg-[#22C55E]/15 border border-[#22C55E]/30 flex items-center justify-center text-[#4ADE80] shrink-0 mt-0.5">
                     <CheckCircle2 className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <span className="text-xs font-bold text-white block">උසස්ම ප්‍රමිතියේ නිමාව</span>
-                    <span className="text-[11px] text-slate-400 block mt-0.5">
+                    <span className="text-xs font-bold text-[#F8FAFC] block">උසස්ම ප්‍රමිතියේ නිමාව</span>
+                    <span className="text-[11px] text-[#94A3B8] block mt-0.5">
                       Industrial High-DPI මුද්‍රණය සහ කල්පවත්නා ලැමිනේටින්.
                     </span>
                   </div>
                 </div>
 
-                <div className="flex items-start gap-3 p-3 rounded-2xl bg-white/[0.03] border border-sky-500/15">
-                  <div className="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-400/30 flex items-center justify-center text-indigo-400 shrink-0 mt-0.5">
+                <div className="flex items-start gap-3 p-3 rounded-xl bg-[#0F1521] border border-[#1E293B]">
+                  <div className="w-8 h-8 rounded-lg bg-[#A855F7]/15 border border-[#A855F7]/30 flex items-center justify-center text-[#C084FC] shrink-0 mt-0.5">
                     <Clock className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <span className="text-xs font-bold text-white block">කඩිනම් කාර්යක්ෂම සේවය</span>
-                    <span className="text-[11px] text-slate-400 block mt-0.5">
+                    <span className="text-xs font-bold text-[#F8FAFC] block">කඩිනම් කාර්යක්ෂම සේවය</span>
+                    <span className="text-[11px] text-[#94A3B8] block mt-0.5">
                       Same-Day Express Service සහ දින 365 ම විවෘත මධ්‍යස්ථානය.
                     </span>
                   </div>
                 </div>
 
-                <div className="flex items-start gap-3 p-3 rounded-2xl bg-white/[0.03] border border-sky-500/15">
-                  <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center text-amber-400 shrink-0 mt-0.5">
+                <div className="flex items-start gap-3 p-3 rounded-xl bg-[#0F1521] border border-[#1E293B]">
+                  <div className="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0 mt-0.5">
                     <HeartHandshake className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <span className="text-xs font-bold text-white block">මිත්‍රශීලී සේවාව (Friendly Service)</span>
-                    <span className="text-[11px] text-slate-400 block mt-0.5">
+                    <span className="text-xs font-bold text-[#F8FAFC] block">මිත්‍රශීලී සේවාව (Friendly Service)</span>
+                    <span className="text-[11px] text-[#94A3B8] block mt-0.5">
                       සෑම පාරිභෝගිකයෙකුටම ගෞරවනීය, කාරුණික සහ විශ්වාසදායී මඟපෙන්වීම.
                     </span>
                   </div>
@@ -149,22 +141,22 @@ export default function About() {
             </div>
 
             {/* Consolidated Stats Grid */}
-            <div className="pt-4 border-t border-sky-500/20 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4 gap-2.5 text-center relative z-10">
-              <div className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 shadow-sm">
-                <span className="text-lg sm:text-xl font-black text-sky-400 font-mono block">6+ Years</span>
-                <span className="text-[10px] font-bold text-slate-300 block mt-0.5">අඛණ්ඩ විශ්වාසය</span>
+            <div className="pt-4 border-t border-[#1E293B] grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4 gap-2.5 text-center relative z-10">
+              <div className="p-2.5 rounded-xl bg-[#0F1521] border border-[#1E293B]">
+                <span className="text-lg sm:text-xl font-bold text-[#60A5FA] font-mono tabular-nums block">6+ Years</span>
+                <span className="text-[10px] font-semibold text-[#94A3B8] block mt-0.5">අඛණ්ඩ විශ්වාසය</span>
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 shadow-sm">
-                <span className="text-lg sm:text-xl font-black text-emerald-400 font-mono block">365 Days</span>
-                <span className="text-[10px] font-bold text-slate-300 block mt-0.5">වසර පුරා විවෘතයි</span>
+              <div className="p-2.5 rounded-xl bg-[#0F1521] border border-[#1E293B]">
+                <span className="text-lg sm:text-xl font-bold text-[#4ADE80] font-mono tabular-nums block">365 Days</span>
+                <span className="text-[10px] font-semibold text-[#94A3B8] block mt-0.5">වසර පුරා විවෘතයි</span>
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 shadow-sm">
-                <span className="text-lg sm:text-xl font-black text-cyan-400 font-mono block">100%</span>
-                <span className="text-[10px] font-bold text-slate-300 block mt-0.5">තත්ත්ව සහතිකය</span>
+              <div className="p-2.5 rounded-xl bg-[#0F1521] border border-[#1E293B]">
+                <span className="text-lg sm:text-xl font-bold text-[#22D3EE] font-mono tabular-nums block">100%</span>
+                <span className="text-[10px] font-semibold text-[#94A3B8] block mt-0.5">තත්ත්ව සහතිකය</span>
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 shadow-sm">
-                <span className="text-lg sm:text-xl font-black text-indigo-400 font-mono block">Online</span>
-                <span className="text-[10px] font-bold text-slate-300 block mt-0.5">දිවයින පුරා සේවය</span>
+              <div className="p-2.5 rounded-xl bg-[#0F1521] border border-[#1E293B]">
+                <span className="text-lg sm:text-xl font-bold text-[#C084FC] font-mono block">Online</span>
+                <span className="text-[10px] font-semibold text-[#94A3B8] block mt-0.5">දිවයින පුරා සේවය</span>
               </div>
             </div>
 
@@ -183,29 +175,29 @@ export default function About() {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
                   transition={{ duration: 0.45, delay: idx * 0.08 }}
-                  className="p-5 sm:p-6 rounded-[24px] bg-[#09172c]/85 hover:bg-[#0c203c] border border-sky-500/20 hover:border-sky-400/40 backdrop-blur-xl transition-all duration-300 flex flex-col justify-between group shadow-lg"
+                  className="p-5 sm:p-6 rounded-2xl bg-[#141B2A] hover:bg-[#1A2234] border border-[#1F2A3F] hover:border-[#3B82F6]/40 transition-all duration-200 flex flex-col justify-between group"
                 >
                   <div>
                     {/* Icon & Badge Row */}
                     <div className="flex items-center justify-between mb-4">
-                      <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center group-hover:scale-105 transition-transform ${pillar.iconColor}`}>
+                      <div className={`w-12 h-12 rounded-xl border flex items-center justify-center group-hover:scale-105 transition-transform ${pillar.iconColor}`}>
                         <Icon className="w-6 h-6 stroke-[2]" />
                       </div>
-                      <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-slate-950/90 border border-slate-800 text-sky-300 font-bold tracking-wider">
+                      <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-[#0F1521] border border-[#1E293B] text-[#38BDF8] font-bold tracking-wider">
                         {pillar.badge}
                       </span>
                     </div>
 
                     {/* Titles */}
-                    <h3 className="text-base sm:text-lg font-bold text-white group-hover:text-sky-300 transition-colors leading-snug">
+                    <h3 className="text-base sm:text-lg font-bold text-[#F8FAFC] group-hover:text-[#60A5FA] transition-colors leading-snug">
                       {pillar.title}
                     </h3>
-                    <span className="text-xs font-semibold text-sky-400/90 block mt-1 mb-2.5">
+                    <span className="text-xs font-semibold text-[#38BDF8] block mt-1 mb-2.5">
                       {pillar.sub}
                     </span>
 
                     {/* Description */}
-                    <p className="text-xs text-slate-300 leading-relaxed">
+                    <p className="text-xs text-[#94A3B8] leading-relaxed">
                       {pillar.desc}
                     </p>
                   </div>

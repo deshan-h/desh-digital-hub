@@ -31,18 +31,14 @@ export default function MainLayout({ children }) {
   }, []);
 
   return (
-    <div 
-      className="min-h-screen bg-[#050c18] text-slate-100 font-sans selection:bg-blue-500/30 selection:text-white flex flex-col relative overflow-hidden"
-      style={{ fontFamily: "'Inter', 'Noto Sans Sinhala', sans-serif" }}
+    <div
+      className="min-h-screen bg-[#0B0F17] text-[#F8FAFC] font-sans selection:bg-[#3B82F6]/30 selection:text-white flex flex-col relative overflow-hidden"
     >
-      {/* Background ambient lighting - subtle bottom accent only */}
-      <div className="fixed bottom-[-15%] right-[-10%] w-[45rem] h-[45rem] bg-indigo-600/10 rounded-full blur-[160px] pointer-events-none -z-10 mix-blend-screen"></div>
-
       {/* Top Navigation Bar */}
       <Navbar />
 
-      {/* Main Content Area - Seamless flow with navbar */}
-      <main className="flex-grow w-full bg-[#050c18] relative z-10 pt-0 sm:pt-4 pb-12 sm:pb-16 overflow-hidden">
+      {/* Main Content Area */}
+      <main className="flex-grow w-full bg-[#0B0F17] relative z-10 pt-0 sm:pt-4 pb-12 sm:pb-16 overflow-hidden">
         {children}
       </main>
 

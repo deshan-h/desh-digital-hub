@@ -1,32 +1,30 @@
-import React from 'react';
+import { useState } from 'react';
 import { format } from 'date-fns';
-import { 
-  X, 
-  Save, 
-  Trash2, 
-  Plus, 
-  Printer, 
-  Send, 
-  Check, 
-  Wrench, 
-  Laptop, 
-  Monitor, 
-  Cpu, 
-  Smartphone, 
-  Printer as PrinterIcon, 
-  ShieldCheck, 
-  Sparkles, 
-  AlertCircle, 
-  Tag, 
-  User, 
-  Phone, 
-  CheckCircle2, 
-  Clock 
+import {
+  Save,
+  Trash2,
+  Plus,
+  Printer,
+  Send,
+  Check,
+  Monitor,
+  Cpu,
+  ShieldCheck,
+  Sparkles,
+  Zap,
+  Gauge,
+  Droplets,
+  Globe,
+  Clock,
+  ArrowLeft,
+  ChevronDown,
+  SlidersHorizontal
 } from 'lucide-react';
 import logo from '../../assets/logo.webp';
 import { parseTimestamp } from '../../utils/helpers';
-import { SALUTATIONS, COMMON_REPAIR_SERVICES } from '../../constants';
+import { COMMON_REPAIR_SERVICES } from '../../constants';
 import { notify } from '../../utils/toast';
+import { SingleDateCalendarPicker } from '../../components/common/SystemCalendarDropdown';
 
 export const RepairBillModal = ({
   isOpen,
@@ -51,13 +49,13 @@ export const RepairBillModal = ({
     }
     const itemsString = itemsText.length > 0 ? `\n\nServices & Items:\n${itemsText.join('\n')}\n` : '\n';
 
-    let msg = '';
+    let msg;
     if (isComplete) {
-      let discountStr = disc > 0 ? `\nDiscount: Rs ${disc.toFixed(2)}` : '';
+      const discountStr = disc > 0 ? `\nDiscount: Rs ${disc.toFixed(2)}` : '';
       msg = `Hello ${viewingJob.customerName},\n\nYour repair job (Job #${viewingJob.id.slice(0, 6).toUpperCase()}) for ${viewingJob.deviceType} is now ${viewingJob.status}.${itemsString}\nTotal Bill: Rs ${Number(viewingJob.finalTotal || 0).toFixed(2)}${discountStr}\n\nThank you for choosing DESH Digital Hub.`;
     } else {
       const balance = Math.max(0, Number(viewingJob.estCost || 0) - advance - disc);
-      let discountStr = disc > 0 ? `\nDiscount: Rs ${disc.toFixed(2)}` : '';
+      const discountStr = disc > 0 ? `\nDiscount: Rs ${disc.toFixed(2)}` : '';
       msg = `Hello ${viewingJob.customerName},\n\nHere is your repair estimate (Job #${viewingJob.id.slice(0, 6).toUpperCase()}) for ${viewingJob.deviceType}.${itemsString}\nEstimated Cost: Rs ${Number(viewingJob.estCost || 0).toFixed(2)}\nAdvance Paid: Rs ${advance.toFixed(2)}${discountStr}\nBalance: Rs ${balance.toFixed(2)}\n\nThank you for choosing DESH Digital Hub.`;
     }
 
@@ -243,21 +241,79 @@ export const RepairBillModal = ({
   );
 };
 
-export const RepairJobModal = ({
-  isOpen,
-  onClose,
+const DEVICE_CATEGORIES = ['Laptop', 'Desktop', 'All-In-One', 'Component'];
+const DEFAULT_TECHNICIANS = ['DESH Digital Hub'];
+const BASE_ACCESSORIES = [
+  'Charger / Adapter',
+  'Laptop Bag',
+  'Wireless Mouse',
+  'Power Cord',
+  'External Drive',
+  'No Accessories'
+];
+const COMMON_FAULTS = [
+  { id: 'No Power', label: 'No Power', icon: Zap },
+  { id: 'Display Issue', label: 'Display Issue', icon: Monitor },
+  { id: 'Slow / Performance', label: 'Slow / Performance', icon: Gauge },
+  { id: 'Water Damage', label: 'Water Damage', icon: Droplets },
+  { id: 'OS / Software', label: 'OS / Software', icon: Globe },
+  { id: 'Hardware Upgrade', label: 'Hardware Upgrade', icon: Cpu }
+];
+
+const CARD_SURFACE_CLASS = 'bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] p-3.5 sm:p-4 flex flex-col justify-between';
+const LABEL_CLASS = 'block text-[11px] font-medium text-[#94A3B8] mb-1';
+const INPUT_CLASS =
+  'w-full bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] rounded-lg px-2.5 py-1.5 text-xs text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none transition-colors duration-150';
+
+const readSavedList = (key, fallback = []) => {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+/**
+ * Computer Repairing Intake Form matching flat Obsidian/Slate SaaS workspace aesthetic.
+ * Integrates seamlessly with Repairs.jsx state, Supabase persistence, and print triggers.
+ */
+export const RepairIntakeForm = ({
   selectedRepair,
+  ticketNumber,
+  onBackToJobs,
   handleSaveJob,
-  editSalutation,
-  setEditSalutation,
   editCustomerName,
   setEditCustomerName,
   editWhatsapp,
   setEditWhatsapp,
+  customerEmail,
+  setCustomerEmail,
+  enableWhatsappUpdates,
+  setEnableWhatsappUpdates,
   editDeviceType,
   setEditDeviceType,
+  brandModel,
+  setBrandModel,
   editSerial,
   setEditSerial,
+  securityPasscode,
+  setSecurityPasscode,
+  physicalCondition,
+  setPhysicalCondition,
+  assignedTechnician,
+  setAssignedTechnician,
+  repairEstimation,
+  setRepairEstimation,
+  directEstCost,
+  setDirectEstCost,
+  estimatedCompletion,
+  setEstimatedCompletion,
+  accessories,
+  setAccessories,
+  commonFaults,
+  setCommonFaults,
   editIssue,
   setEditIssue,
   modalStatus,
@@ -269,375 +325,701 @@ export const RepairJobModal = ({
   editAdvancePayment,
   setEditAdvancePayment,
   editFinalPayment,
-  setEditFinalPayment,
   editCalcItems,
   setEditCalcItems,
   handleQuickAdd,
   partsTotal,
-  calcItemsTotal,
-  currentFinalTotal,
-  user,
-  isAdmin,
-  printEstimate,
   printFinalBill,
   hasPendingBalanceToComplete
 }) => {
-  if (!isOpen) return null;
+  const [showAdvancedBilling, setShowAdvancedBilling] = useState(Boolean(selectedRepair));
+  const [customTechnicians, setCustomTechnicians] = useState(() => readSavedList('desh_repair_technicians', []));
+  const [addingTech, setAddingTech] = useState(false);
+  const [newTechName, setNewTechName] = useState('');
 
-  const deviceTypes = [
-    { id: 'PC', label: 'Desktop PC', icon: Cpu },
-    { id: 'Laptop', label: 'Laptop', icon: Laptop },
-    { id: 'MacBook', label: 'MacBook', icon: Laptop },
-    { id: 'Printer', label: 'Printer', icon: PrinterIcon },
-    { id: 'Monitor', label: 'Monitor', icon: Monitor },
-    { id: 'Other', label: 'Other', icon: Smartphone }
-  ];
+  const [customAccessories, setCustomAccessories] = useState(() => readSavedList('desh_custom_accessories', []));
+  const [addingAccessory, setAddingAccessory] = useState(false);
+  const [newAccessoryName, setNewAccessoryName] = useState('');
 
-  const estServicesTotal = editCalcItems.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-  const totalSubtotal = (partsTotal || 0) + estServicesTotal;
-  const netDue = Math.max(0, totalSubtotal - Number(editAdvancePayment || 0) - Number(discount || 0) - Number(editFinalPayment || 0));
+  const technicianList = Array.from(
+    new Set([...DEFAULT_TECHNICIANS, ...customTechnicians, ...(assignedTechnician ? [assignedTechnician] : [])])
+  );
+  const accessoryList = Array.from(
+    new Set([...BASE_ACCESSORIES, ...customAccessories, ...accessories])
+  );
 
-  const totalBuyingCost = editCalcItems.reduce((sum, item) => sum + Number(item.buyingPrice ?? item.cost ?? item.buyCost ?? 0), 0) + 
+  const handleAddTechnician = () => {
+    const trimmed = newTechName.trim();
+    if (!trimmed) return;
+    const next = Array.from(new Set([...customTechnicians, trimmed]));
+    setCustomTechnicians(next);
+    try {
+      localStorage.setItem('desh_repair_technicians', JSON.stringify(next));
+    } catch {
+      // Ignore quota errors
+    }
+    setAssignedTechnician(trimmed);
+    setNewTechName('');
+    setAddingTech(false);
+  };
+
+  const handleAddCustomAccessory = () => {
+    const trimmed = newAccessoryName.trim();
+    if (!trimmed) return;
+    const nextCustom = Array.from(new Set([...customAccessories, trimmed]));
+    setCustomAccessories(nextCustom);
+    try {
+      localStorage.setItem('desh_custom_accessories', JSON.stringify(nextCustom));
+    } catch {
+      // Ignore quota errors
+    }
+    const withoutNone = accessories.filter(a => a !== 'No Accessories');
+    if (!withoutNone.includes(trimmed)) {
+      setAccessories([...withoutNone, trimmed]);
+    }
+    setNewAccessoryName('');
+    setAddingAccessory(false);
+  };
+
+  // Keep balance calculation live across both direct intake estCost and itemized parts/services
+  const itemizedSubtotal = editCalcItems.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const effectiveEstCost = itemizedSubtotal > 0
+    ? (partsTotal || 0) + itemizedSubtotal
+    : Number(directEstCost || 0);
+  const advanceVal = Number(editAdvancePayment || 0);
+  const discountVal = Number(discount || 0);
+  const balanceDue = Math.max(0, effectiveEstCost - advanceVal - discountVal - Number(editFinalPayment || 0));
+
+  const totalBuyingCost =
+    editCalcItems.reduce((sum, item) => sum + Number(item.buyingPrice ?? item.cost ?? item.buyCost ?? 0), 0) +
     ((selectedRepair?.parts || []).reduce((sum, p) => sum + Number(p.buyingPrice ?? p.cost ?? p.buyCost ?? 0), 0));
-  const estimatedProfit = Math.max(0, totalSubtotal - totalBuyingCost - Number(discount || 0));
+  const estimatedProfit = Math.max(0, effectiveEstCost - totalBuyingCost - discountVal);
+
+  const activeCategory = DEVICE_CATEGORIES.includes(editDeviceType) ? editDeviceType : 'Laptop';
+
+  const handleToggleAccessory = (item) => {
+    if (item === 'No Accessories') {
+      setAccessories(accessories.includes('No Accessories') ? [] : ['No Accessories']);
+      return;
+    }
+    const withoutNone = accessories.filter(a => a !== 'No Accessories');
+    if (withoutNone.includes(item)) {
+      setAccessories(withoutNone.filter(a => a !== item));
+    } else {
+      setAccessories([...withoutNone, item]);
+    }
+  };
+
+  const handleToggleFault = (faultId) => {
+    if (commonFaults.includes(faultId)) {
+      setCommonFaults(commonFaults.filter(f => f !== faultId));
+    } else {
+      setCommonFaults([...commonFaults, faultId]);
+    }
+  };
+
+  const formattedDue = (() => {
+    if (!estimatedCompletion) return 'TBD';
+    try {
+      return format(new Date(estimatedCompletion), 'dd MMM');
+    } catch {
+      return estimatedCompletion;
+    }
+  })();
+
+  const colomboTimeStr = (() => {
+    try {
+      return new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Colombo',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      }).format(new Date()).toUpperCase();
+    } catch {
+      return '';
+    }
+  })();
+
+  const handleSendIntakeWhatsApp = () => {
+    const cleanPhone = (editWhatsapp || '').replace(/\D/g, '');
+    if (!cleanPhone) {
+      notify.error('Please enter a valid Contact Number (+94) first.');
+      return;
+    }
+    const formattedPhone = cleanPhone.startsWith('0') ? `94${cleanPhone.slice(1)}` : cleanPhone;
+    const customerDisplay = (editCustomerName || 'Customer').trim();
+    const deviceDisplay = brandModel?.trim() ? `${activeCategory} - ${brandModel.trim()}` : activeCategory;
+    const accText = accessories.length > 0 ? accessories.join(', ') : 'None';
+    const faultText = editIssue?.trim() || commonFaults.join(', ') || 'Diagnostic Check';
+    const estNotesText = repairEstimation?.trim() ? `\n*Estimation Details:*\n${repairEstimation.trim()}` : '';
+
+    const message =
+      `Hello ${customerDisplay},\n\n` +
+      `Your device has been checked in at *DESH Digital Hub*.\n` +
+      `*Ticket:* #${ticketNumber}\n` +
+      `*Device:* ${deviceDisplay}\n` +
+      `*Accessories:* ${accText}\n` +
+      `*Reported Fault:* ${faultText}` +
+      `${estNotesText}\n` +
+      `*Estimated Cost:* LKR ${effectiveEstCost.toLocaleString()}\n` +
+      `*Advance Paid:* LKR ${advanceVal.toLocaleString()}\n` +
+      `*Balance Due:* LKR ${balanceDue.toLocaleString()}\n` +
+      `*Est. Completion:* ${formattedDue}\n\n` +
+      `Thank you for trusting DESH Digital Hub!`;
+
+    window.open(`https://wa.me/${formattedPhone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
+  };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-[#071326] border border-sky-500/30 rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-[0_0_50px_rgba(14,165,233,0.15)] overflow-hidden slide-in-from-bottom-6">
-        
-        {/* Header */}
-        <div className="px-6 py-4.5 border-b border-sky-500/20 bg-gradient-to-r from-[#0a1e38] via-[#09182d] to-[#071326] flex justify-between items-center shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-sky-500/20 to-cyan-500/30 border border-sky-400/40 flex items-center justify-center text-sky-400 shadow-inner">
-              <Wrench className="w-5 h-5 text-sky-400" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base sm:text-lg font-black text-white tracking-wide uppercase">
-                  {selectedRepair ? `Edit Repair Job: #${selectedRepair.id.slice(0, 6).toUpperCase()}` : 'New PC Repair Job'}
-                </h3>
-                {selectedRepair && (
-                  <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full border ${
-                    modalStatus === 'Completed' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' :
-                    modalStatus === 'In Progress' ? 'bg-sky-500/15 text-sky-400 border-sky-500/30' :
-                    modalStatus === 'Paid' ? 'bg-slate-500/15 text-slate-300 border-slate-500/30' :
-                    'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                  }`}>
-                    {modalStatus}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-slate-400">
-                {selectedRepair ? 'Update diagnostics, services, parts and customer payment records' : 'Enter customer diagnostic details, estimate services and replacement parts'}
-              </p>
-            </div>
+    <div
+      className={`w-full h-full bg-[#0B0F17] text-[#F8FAFC] p-2 sm:p-3 flex flex-col gap-3 ${
+        showAdvancedBilling ? 'overflow-y-auto custom-scrollbar' : 'overflow-y-auto xl:overflow-hidden custom-scrollbar'
+      }`}
+    >
+      {/* Page Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 border-b border-[#1E293B] pb-2.5 shrink-0">
+        <div className="space-y-0.5">
+          <h1 className="text-lg sm:text-xl font-bold text-[#F8FAFC] tracking-tight">
+            Computer Repairing Intake Form
+          </h1>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#94A3B8]">
+            <span>Create a new repair job ticket and customer receipt</span>
+            <span className="px-2 py-0.5 rounded bg-[#1A2234] border border-[#2A354D] font-mono text-[10px] font-medium text-[#CBD5E1]">
+              TICKET #{ticketNumber}
+            </span>
+            <span className="px-2 py-0.5 rounded bg-[#1A2234] border border-[#2A354D] text-[10px] font-medium text-[#94A3B8]">
+              {selectedRepair ? modalStatus : 'Draft'}
+            </span>
           </div>
-          <button 
-            onClick={onClose} 
-            className="w-9 h-9 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center border border-slate-800 hover:border-slate-700 transition-all cursor-pointer"
-            title="Close modal"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </div>
 
-        {/* Modal Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5 custom-scrollbar">
+        <div className="flex flex-wrap items-center gap-2">
+          {colomboTimeStr && (
+            <div className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0F1521] border border-[#1E293B] text-[11px] font-mono text-[#94A3B8]">
+              <Clock className="w-3.5 h-3.5 text-[#3B82F6]" />
+              <span>{colomboTimeStr} - Colombo</span>
+            </div>
+          )}
 
-          {/* Section 1: Customer Profile */}
-          <div className="bg-[#0b182f]/80 border border-slate-800/80 rounded-2xl p-4.5 backdrop-blur-sm">
-            <div className="flex items-center gap-2 mb-3.5">
-              <User className="w-4 h-4 text-sky-400" />
-              <h4 className="text-xs font-black uppercase tracking-wider text-slate-200">Customer Details</h4>
+          <button
+            type="button"
+            onClick={() => setShowAdvancedBilling(prev => !prev)}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors duration-150 cursor-pointer ${
+              showAdvancedBilling
+                ? 'bg-[#3B82F6]/15 border-[#3B82F6]/40 text-[#60A5FA]'
+                : 'bg-[#1A2234] border-[#2A354D] text-[#94A3B8] hover:text-[#F8FAFC]'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Parts &amp; Status</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onBackToJobs}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-xs font-medium text-[#F8FAFC] transition-colors duration-150 cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 text-[#94A3B8]" />
+            <span>Repair Jobs</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Top Row: 3-Column Responsive Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+        {/* Card 1: Customer Information */}
+        <section className={CARD_SURFACE_CLASS}>
+          <div className="space-y-2.5">
+            <h2 className="text-sm font-semibold text-[#F8FAFC]">Customer Information</h2>
+
+            <div>
+              <label className={LABEL_CLASS}>
+                Customer Name <span className="text-rose-400">*</span>
+              </label>
+              <input
+                type="text"
+                value={editCustomerName}
+                onChange={e => setEditCustomerName(e.target.value)}
+                placeholder="Kasun Perera"
+                className={INPUT_CLASS}
+              />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider">
-                  Customer Name <span className="text-rose-400">*</span>
-                </label>
-                <div className="flex gap-2">
-                  <select
-                    value={editSalutation}
-                    onChange={e => setEditSalutation(e.target.value)}
-                    className="bg-[#071326] border border-slate-700/80 focus:border-sky-500 rounded-xl px-2.5 py-2 text-slate-200 text-xs font-semibold focus:outline-none w-24 shrink-0 cursor-pointer shadow-inner"
-                  >
-                    {SALUTATIONS.map(s => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                  <input
-                    type="text"
-                    value={editCustomerName}
-                    onChange={e => setEditCustomerName(e.target.value)}
-                    placeholder="Enter customer name..."
-                    className="flex-1 bg-[#071326] border border-slate-700/80 focus:border-sky-500 rounded-xl px-3.5 py-2 text-slate-100 text-xs font-medium focus:outline-none placeholder-slate-500 shadow-inner"
-                  />
-                </div>
-              </div>
+            <div>
+              <label className={LABEL_CLASS}>Contact Number</label>
+              <input
+                type="text"
+                value={editWhatsapp}
+                onChange={e => setEditWhatsapp(e.target.value)}
+                placeholder="+94 77 123 4567"
+                className={INPUT_CLASS}
+              />
+            </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider">
-                  WhatsApp / Phone Number
-                </label>
-                <div className="relative">
-                  <Phone className="w-4 h-4 text-emerald-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={editWhatsapp}
-                    onChange={e => setEditWhatsapp(e.target.value)}
-                    placeholder="e.g. 077 123 4567"
-                    className="w-full bg-[#071326] border border-slate-700/80 focus:border-emerald-500 rounded-xl pl-9 pr-3.5 py-2 text-slate-100 text-xs font-medium focus:outline-none placeholder-slate-500 shadow-inner"
-                  />
-                </div>
-              </div>
+            <div>
+              <label className={LABEL_CLASS}>Email</label>
+              <input
+                type="email"
+                value={customerEmail}
+                onChange={e => setCustomerEmail(e.target.value)}
+                placeholder="kasun.perera@gmail.com"
+                className={INPUT_CLASS}
+              />
             </div>
           </div>
 
-          {/* Section 2: Device Diagnostics */}
-          <div className="bg-[#0b182f]/80 border border-slate-800/80 rounded-2xl p-4.5 backdrop-blur-sm space-y-4">
-            <div className="flex items-center gap-2 mb-1">
-              <Laptop className="w-4 h-4 text-sky-400" />
-              <h4 className="text-xs font-black uppercase tracking-wider text-slate-200">Device & Issue Diagnostics</h4>
-            </div>
+          <label className="mt-3 pt-1 flex items-center gap-2 cursor-pointer select-none">
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={enableWhatsappUpdates}
+              onClick={() => setEnableWhatsappUpdates(!enableWhatsappUpdates)}
+              className={`w-4 h-4 rounded flex items-center justify-center border transition-colors duration-150 shrink-0 cursor-pointer ${
+                enableWhatsappUpdates
+                  ? 'bg-[#22C55E] border-[#22C55E] text-[#0B0F17]'
+                  : 'bg-[#1A2234] border-[#2A354D]'
+              }`}
+            >
+              {enableWhatsappUpdates && <Check className="w-3 h-3 stroke-[3]" />}
+            </button>
+            <span className="text-xs text-[#94A3B8]">
+              Enable WhatsApp updates &amp; automated receipt
+            </span>
+          </label>
+        </section>
 
-            {/* Device Type Chips */}
+        {/* Card 2: Device Specifications */}
+        <section className={CARD_SURFACE_CLASS}>
+          <div className="space-y-2.5">
+            <h2 className="text-sm font-semibold text-[#F8FAFC]">Device Specifications</h2>
+
             <div>
-              <label className="block text-[11px] font-bold text-slate-400 mb-2 uppercase tracking-wider">
-                Select Device Type
-              </label>
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                {deviceTypes.map(dtype => {
-                  const Icon = dtype.icon;
-                  const isSelected = editDeviceType === dtype.id;
+              <label className={LABEL_CLASS}>Device Category</label>
+              <div className="grid grid-cols-4 gap-1 p-1 rounded-lg bg-[#1A2234] border border-[#2A354D]">
+                {DEVICE_CATEGORIES.map(cat => {
+                  const active = activeCategory === cat;
                   return (
                     <button
-                      key={dtype.id}
+                      key={cat}
                       type="button"
-                      onClick={() => setEditDeviceType(dtype.id)}
-                      className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-                        isSelected 
-                          ? 'bg-sky-500/20 border-sky-400/80 text-sky-300 shadow-md shadow-sky-500/10 scale-[1.02]' 
-                          : 'bg-[#071326] border-slate-800/90 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                      onClick={() => setEditDeviceType(cat)}
+                      className={`py-1 px-2 rounded-md text-[11px] font-medium transition-colors duration-150 cursor-pointer truncate ${
+                        active
+                          ? 'bg-[#3B82F6]/25 border border-[#3B82F6]/50 text-[#F8FAFC]'
+                          : 'border border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
                       }`}
                     >
-                      <Icon className={`w-4 h-4 ${isSelected ? 'text-sky-300' : 'text-slate-500'}`} />
-                      <span className="truncate w-full text-center text-[11px]">{dtype.label}</span>
+                      {cat}
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className={LABEL_CLASS}>Brand &amp; Model</label>
+              <input
+                type="text"
+                value={brandModel}
+                onChange={e => setBrandModel(e.target.value)}
+                placeholder="ASUS ROG Zephyrus G14 (2023)"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[11px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider">
-                  Serial / Model No.
-                </label>
+                <label className={LABEL_CLASS}>Serial / Service Tag</label>
                 <input
                   type="text"
                   value={editSerial}
                   onChange={e => setEditSerial(e.target.value)}
-                  placeholder="e.g. Dell Inspiron 15 / SN-8921"
-                  className="w-full bg-[#071326] border border-slate-700/80 focus:border-sky-500 rounded-xl px-3.5 py-2 text-slate-100 text-xs font-medium focus:outline-none placeholder-slate-500 shadow-inner"
+                  placeholder="SN-7489201-G14"
+                  className={`${INPUT_CLASS} font-mono`}
                 />
               </div>
-
-              <div className="md:col-span-2">
-                <label className="block text-[11px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider">
-                  Reported Issue / Symptoms <span className="text-rose-400">*</span>
-                </label>
+              <div>
+                <label className={LABEL_CLASS}>Security / Passcode</label>
                 <input
                   type="text"
-                  value={editIssue}
-                  onChange={e => setEditIssue(e.target.value)}
-                  placeholder="e.g. Display flickering, No power, Windows boot failure, Blue screen..."
-                  className="w-full bg-[#071326] border border-slate-700/80 focus:border-sky-500 rounded-xl px-3.5 py-2 text-slate-100 text-xs font-medium focus:outline-none placeholder-slate-500 shadow-inner"
+                  value={securityPasscode}
+                  onChange={e => setSecurityPasscode(e.target.value)}
+                  placeholder="PIN: 7482"
+                  className={INPUT_CLASS}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className={LABEL_CLASS}>Physical Condition</label>
+              <textarea
+                rows={2}
+                value={physicalCondition}
+                onChange={e => setPhysicalCondition(e.target.value)}
+                placeholder="Minor scratches on bottom casing, screen and keyboard intact."
+                className={`${INPUT_CLASS} resize-none`}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Card 3: Service & Cost Estimation */}
+        <section className={`${CARD_SURFACE_CLASS} md:col-span-2 xl:col-span-1`}>
+          <div className="space-y-2.5">
+            <h2 className="text-sm font-semibold text-[#F8FAFC]">Service &amp; Cost Estimation</h2>
+
+            <div>
+              <label className={LABEL_CLASS}>Assigned Technician</label>
+              {addingTech ? (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    autoFocus
+                    value={newTechName}
+                    onChange={e => setNewTechName(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddTechnician();
+                      }
+                      if (e.key === 'Escape') setAddingTech(false);
+                    }}
+                    placeholder="Technician name..."
+                    className={INPUT_CLASS}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddTechnician}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] text-white text-xs font-medium cursor-pointer shrink-0"
+                  >
+                    Add
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAddingTech(false)}
+                    className="px-2 py-1.5 rounded-lg bg-[#1A2234] border border-[#2A354D] text-[#94A3B8] hover:text-[#F8FAFC] text-xs cursor-pointer shrink-0"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <div className="relative flex-1">
+                    <select
+                      value={assignedTechnician}
+                      onChange={e => setAssignedTechnician(e.target.value)}
+                      className={`${INPUT_CLASS} appearance-none pr-7 cursor-pointer`}
+                    >
+                      {technicianList.map(tech => (
+                        <option key={tech} value={tech}>{tech}</option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-[#94A3B8] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAddingTech(true)}
+                    className="p-1.5 rounded-lg bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] hover:border-[#3B82F6]/60 text-[#94A3B8] hover:text-[#F8FAFC] transition-colors cursor-pointer shrink-0"
+                    title="Add Technician"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className={LABEL_CLASS}>Repair Estimation (Detailed Breakdown)</label>
+              <textarea
+                rows={3}
+                value={repairEstimation}
+                onChange={e => setRepairEstimation(e.target.value)}
+                placeholder={'HDD replacement: Rs. 8,500\n8GB RAM upgrade: Rs. 6,500\nOS installation & service: Rs. 1,500'}
+                className={`${INPUT_CLASS} resize-none font-mono leading-relaxed`}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className={LABEL_CLASS}>Estimated Cost</label>
+                <div className="relative">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-[#94A3B8] pointer-events-none">
+                    LKR
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={itemizedSubtotal > 0 ? itemizedSubtotal : (directEstCost === 0 ? '' : directEstCost)}
+                    disabled={itemizedSubtotal > 0}
+                    onChange={e => setDirectEstCost(e.target.value === '' ? '' : Number(e.target.value))}
+                    placeholder="12,500"
+                    className={`${INPUT_CLASS} pl-9 font-mono disabled:opacity-80`}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className={LABEL_CLASS}>Advance Paid</label>
+                <div className="relative">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-[#94A3B8] pointer-events-none">
+                    LKR
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={editAdvancePayment === 0 || editAdvancePayment === '0' ? '' : editAdvancePayment}
+                    onChange={e => setEditAdvancePayment(e.target.value === '' ? 0 : Number(e.target.value))}
+                    placeholder="3,000"
+                    className={`${INPUT_CLASS} pl-9 font-mono`}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 items-end">
+              <div>
+                <label className={LABEL_CLASS}>Balance Due</label>
+                <div className="w-full rounded-lg px-2.5 py-1.5 bg-[#3B82F6]/10 border border-[#3B82F6]/30 text-[#60A5FA] font-mono text-xs font-semibold flex items-center justify-between">
+                  <span>LKR {balanceDue.toLocaleString()}</span>
+                </div>
+              </div>
+
+              <div>
+                <label className={LABEL_CLASS}>Estimated Completion</label>
+                <SingleDateCalendarPicker
+                  value={estimatedCompletion}
+                  onChange={setEstimatedCompletion}
+                  variant="obsidian"
+                  popupPosition="top"
                 />
               </div>
             </div>
           </div>
+        </section>
+      </div>
 
-          {/* Section 3: Diagnostic Charges & Services */}
-          <div className="bg-[#0b182f]/80 border border-slate-800/80 rounded-2xl p-4.5 backdrop-blur-sm space-y-3.5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-emerald-400" />
-                <h4 className="text-xs font-black uppercase tracking-wider text-slate-200">Estimated Services & Replacement Parts</h4>
-              </div>
+      {/* Bottom Row: 3-Column Responsive Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+        {/* Card 4: Accessories Received */}
+        <section className={CARD_SURFACE_CLASS}>
+          <div className="space-y-2.5">
+            <h2 className="text-sm font-semibold text-[#F8FAFC]">Accessories Received</h2>
 
-              {/* Quick Add Common Services */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mr-1">Quick Add:</span>
-                {COMMON_REPAIR_SERVICES.map(s => (
+            <div className="flex flex-wrap gap-1.5">
+              {accessoryList.map(item => {
+                const isSelected = accessories.includes(item);
+                return (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => handleToggleAccessory(item)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors duration-150 cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#F8FAFC]'
+                        : 'bg-[#1A2234] border-[#2A354D] text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[#3B82F6]/30'
+                    }`}
+                  >
+                    {isSelected && <Check className="w-3 h-3 text-[#60A5FA]" />}
+                    <span>{item}</span>
+                  </button>
+                );
+              })}
+
+              {addingAccessory ? (
+                <div className="inline-flex items-center gap-1">
+                  <input
+                    type="text"
+                    autoFocus
+                    value={newAccessoryName}
+                    onChange={e => setNewAccessoryName(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddCustomAccessory();
+                      }
+                      if (e.key === 'Escape') setAddingAccessory(false);
+                    }}
+                    placeholder="Accessory..."
+                    className="w-28 bg-[#1A2234] border border-[#3B82F6] rounded-lg px-2 py-1 text-xs text-[#F8FAFC] focus:outline-none"
+                  />
                   <button
                     type="button"
-                    key={s.name}
-                    onClick={() => handleQuickAdd(s)}
-                    className="bg-[#071326] hover:bg-emerald-500/20 text-emerald-400 hover:text-emerald-300 border border-emerald-500/30 hover:border-emerald-500/60 text-[10px] font-bold px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1"
+                    onClick={handleAddCustomAccessory}
+                    className="px-2 py-1 rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] text-white text-xs font-medium cursor-pointer"
                   >
-                    <Plus className="w-3 h-3" /> {s.name}
+                    Add
                   </button>
-                ))}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setAddingAccessory(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-dashed border-[#2A354D] hover:border-[#3B82F6]/60 bg-[#1A2234]/60 text-xs font-medium text-[#94A3B8] hover:text-[#F8FAFC] transition-colors cursor-pointer"
+                  title="Add other accessory"
+                >
+                  <Plus className="w-3.5 h-3.5 text-[#60A5FA]" />
+                  <span>Add</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Card 5: Issue & Diagnostics */}
+        <section className={CARD_SURFACE_CLASS}>
+          <div className="space-y-2.5">
+            <h2 className="text-sm font-semibold text-[#F8FAFC]">Issue &amp; Diagnostics</h2>
+
+            <div>
+              <label className={LABEL_CLASS}>Common Fault</label>
+              <div className="flex flex-wrap gap-1.5">
+                {COMMON_FAULTS.map(fault => {
+                  const Icon = fault.icon;
+                  const isSelected = commonFaults.includes(fault.id);
+                  return (
+                    <button
+                      key={fault.id}
+                      type="button"
+                      onClick={() => handleToggleFault(fault.id)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors duration-150 cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#3B82F6]/20 border-[#3B82F6] text-[#F8FAFC]'
+                          : 'bg-[#1A2234] border-[#2A354D] text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[#3B82F6]/30'
+                      }`}
+                    >
+                      <Icon className={`w-3 h-3 ${isSelected ? 'text-[#60A5FA]' : 'text-[#94A3B8]'}`} />
+                      <span>{fault.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Items Table */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead>
-                  <tr className="border-b border-slate-800 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-                    <th className="py-2 pr-2">Service / Part Description</th>
-                    <th className="py-2 px-2 text-right w-28 text-slate-300">Buy Cost (Rs)</th>
-                    <th className="py-2 pl-2 text-right w-32">Selling Price (Rs)</th>
-                    <th className="py-2 pl-2 text-right w-24 text-sky-400">Profit</th>
-                    <th className="py-2 pl-2 text-center w-10"></th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/50">
-                  {editCalcItems.map((item, idx) => (
-                    <tr key={idx} className="group hover:bg-slate-900/30 transition-colors">
-                      <td className="py-2 pr-2">
-                        <input
-                          type="text"
-                          value={item.desc}
-                          onChange={e => {
-                            const newItems = [...editCalcItems];
-                            newItems[idx].desc = e.target.value;
-                            setEditCalcItems(newItems);
-                          }}
-                          placeholder="e.g. Service charge, SSD replacement, RAM upgrade..."
-                          className="w-full bg-[#071326] border border-slate-700/80 focus:border-sky-500 rounded-lg px-2.5 py-1.5 text-slate-200 text-xs focus:outline-none"
-                        />
-                      </td>
+            <div>
+              <label className={LABEL_CLASS}>
+                Detailed Fault Description <span className="text-rose-400">*</span>
+              </label>
+              <textarea
+                rows={2}
+                value={editIssue}
+                onChange={e => setEditIssue(e.target.value)}
+                placeholder="Device powers on but screen stays black. Fan runs at maximum speed."
+                className={`${INPUT_CLASS} resize-none`}
+              />
+            </div>
+          </div>
+        </section>
 
-                      <td className="py-2 px-2">
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={
-                            item.buyingPrice === 0 || item.buyingPrice === '0'
-                              ? ''
-                              : (item.buyingPrice ?? item.cost ?? item.buyCost ?? '')
-                          }
-                          onChange={e => {
-                            const newItems = [...editCalcItems];
-                            const val = e.target.value === '' ? '' : Number(e.target.value);
-                            newItems[idx].buyingPrice = val;
-                            newItems[idx].cost = val;
-                            newItems[idx].buyCost = val;
-                            setEditCalcItems(newItems);
-                          }}
-                          placeholder="0.00"
-                          className="w-full bg-[#071326] border border-slate-700/80 focus:border-sky-500 rounded-lg px-2 py-1.5 text-slate-300 font-mono text-right text-xs focus:outline-none"
-                        />
-                      </td>
-
-                      <td className="py-2 pl-2">
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={item.amount === 0 || item.amount === '0' ? '' : item.amount || ''}
-                          onChange={e => {
-                            const newItems = [...editCalcItems];
-                            newItems[idx].amount = e.target.value === '' ? '' : Number(e.target.value);
-                            setEditCalcItems(newItems);
-                          }}
-                          placeholder="0.00"
-                          className="w-full bg-[#071326] border border-emerald-500/40 focus:border-emerald-400 rounded-lg px-2.5 py-1.5 text-emerald-400 font-mono font-bold text-right text-xs focus:outline-none"
-                        />
-                      </td>
-
-                      <td className="py-2 pl-2 text-right font-mono font-bold text-sky-400 text-xs">
-                        {((Number(item.amount) || 0) - (Number(item.buyingPrice ?? item.cost ?? item.buyCost) || 0)).toFixed(2)}
-                      </td>
-
-                      <td className="py-2 pl-2 text-center">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (editCalcItems.length === 1) {
-                              setEditCalcItems([{ desc: '', amount: '', buyingPrice: '', cost: '', buyCost: '' }]);
-                            } else {
-                              setEditCalcItems(editCalcItems.filter((_, i) => i !== idx));
-                            }
-                          }}
-                          className="text-slate-500 hover:text-rose-400 p-1 rounded-md hover:bg-rose-500/10 transition-colors cursor-pointer"
-                          title="Remove item"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        {/* Card 6: Job Ticket Summary & Actions */}
+        <section className={`${CARD_SURFACE_CLASS} md:col-span-2 xl:col-span-1`}>
+          <div className="space-y-2.5">
+            <div>
+              <h2 className="text-sm font-semibold text-[#F8FAFC]">Job Ticket Summary &amp; Actions</h2>
+              <p className="text-[11px] font-medium text-[#CBD5E1] mt-1">
+                Ticket Summary &bull; Job Tracking
+              </p>
+              <p className="text-[11px] text-[#94A3B8] mt-0.5 leading-snug">
+                Device: <span className="text-[#F8FAFC] font-medium">{brandModel?.trim() || activeCategory}</span>
+                {' '}&bull;{' '}
+                Est. Cost: <span className="text-[#F8FAFC] font-mono">LKR {effectiveEstCost.toLocaleString()}</span>
+                {' '}&bull;{' '}
+                Due: <span className="text-[#F8FAFC]">{formattedDue}</span>
+              </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setEditCalcItems([...editCalcItems, { desc: '', amount: '', buyingPrice: '' }])}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-sky-400 hover:text-sky-300 text-xs font-bold border border-slate-800 hover:border-sky-500/30 transition-all cursor-pointer shadow-sm"
-            >
-              <Plus className="w-3.5 h-3.5" /> Add Another Service / Item
-            </button>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={(e) => handleSaveJob(e, true)}
+                className="w-full py-2 px-4 rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] text-white text-xs font-semibold transition-colors duration-150 flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>{selectedRepair ? 'Update Job & Print Receipt' : 'Create Job & Print Receipt'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={(e) => handleSaveJob(e, false)}
+                className="w-full py-2 px-4 rounded-lg bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[#F8FAFC] text-xs font-semibold transition-colors duration-150 flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5 text-[#94A3B8]" />
+                <span>{selectedRepair ? 'Update Job Changes' : 'Save Draft'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSendIntakeWhatsApp}
+                className="w-full py-2 px-4 rounded-lg bg-transparent hover:bg-[#1A2234] border border-[#2A354D] text-[#CBD5E1] text-xs font-semibold transition-colors duration-150 flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5 text-[#22C55E]" />
+                <span>Send WhatsApp Intake Alert</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* Expandable Itemized Parts, Labor, Warranty & Status Management (Full Backend Support) */}
+      {showAdvancedBilling && (
+        <div className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] p-5 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1E293B] pb-3">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#3B82F6]" />
+              <h3 className="text-sm font-semibold text-[#F8FAFC]">
+                Itemized Services, Parts Cost, Warranty &amp; Job Status
+              </h3>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-[#94A3B8] mr-1">Quick Add:</span>
+              {COMMON_REPAIR_SERVICES.map(s => (
+                <button
+                  type="button"
+                  key={s.name}
+                  onClick={() => handleQuickAdd(s)}
+                  className="bg-[#1A2234] hover:bg-[#232D44] text-[#CBD5E1] border border-[#2A354D] text-[11px] font-medium px-2.5 py-1 rounded-md transition-colors duration-150 cursor-pointer flex items-center gap-1"
+                >
+                  <Plus className="w-3 h-3 text-[#3B82F6]" />
+                  <span>{s.name}</span>
+                </button>
+              ))}
+            </div>
           </div>
 
-          {/* Section 4: Status & Financial Settings */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 bg-[#0b182f]/80 border border-slate-800/80 rounded-2xl p-4.5 backdrop-blur-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div>
-              <label className="block text-[11px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider">
-                Job Status
-              </label>
+              <label className={LABEL_CLASS}>Job Status</label>
               <select
                 value={modalStatus}
                 onChange={e => setModalStatus(e.target.value)}
-                className="w-full bg-[#071326] border border-slate-700/80 focus:border-sky-500 rounded-xl px-3 py-2 text-slate-100 font-bold text-xs focus:outline-none cursor-pointer shadow-inner"
+                className={INPUT_CLASS}
               >
                 <option value="Pending">Pending (In Queue)</option>
-                <option value="In Progress">In Progress (Diagnosing/Repairing)</option>
-                <option value="Completed">Completed (Ready for Pickup)</option>
-                <option value="Paid">Paid (Closed & Collected)</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Completed">Completed (Ready)</option>
+                <option value="Paid">Paid (Closed)</option>
               </select>
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider">
-                Warranty (Days)
-              </label>
+              <label className={LABEL_CLASS}>Warranty (Days)</label>
               <div className="relative">
-                <ShieldCheck className="w-4 h-4 text-sky-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <ShieldCheck className="w-4 h-4 text-[#3B82F6] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="number"
                   min="0"
                   value={warrantyDays === 0 || warrantyDays === '0' ? '' : warrantyDays}
                   onChange={e => setWarrantyDays(e.target.value === '' ? 0 : Number(e.target.value))}
                   placeholder="0"
-                  className="w-full bg-[#071326] border border-slate-700/80 focus:border-sky-500 rounded-xl pl-9 pr-3 py-2 text-slate-100 font-mono font-bold text-right text-xs focus:outline-none shadow-inner"
+                  className={`${INPUT_CLASS} pl-9 font-mono`}
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider">
-                Advance Paid (Rs)
-              </label>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                value={editAdvancePayment === 0 || editAdvancePayment === '0' ? '' : editAdvancePayment}
-                onChange={e => setEditAdvancePayment(e.target.value === '' ? 0 : Number(e.target.value))}
-                placeholder="0.00"
-                className="w-full bg-[#071326] border border-emerald-500/40 focus:border-emerald-400 rounded-xl px-3.5 py-2 text-emerald-400 font-mono font-bold text-right text-xs focus:outline-none shadow-inner"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider flex items-center justify-between">
-                <span>Discount (Rs)</span>
-                <span className="text-[10px] text-rose-400 font-bold uppercase">Deduction</span>
-              </label>
+              <label className={LABEL_CLASS}>Discount (LKR)</label>
               <input
                 type="number"
                 min="0"
@@ -645,156 +1027,145 @@ export const RepairJobModal = ({
                 value={discount === 0 || discount === '0' ? '' : discount}
                 onChange={e => setDiscount(e.target.value === '' ? 0 : Number(e.target.value))}
                 placeholder="0.00"
-                className="w-full bg-[#071326] border border-rose-500/50 focus:border-rose-400 rounded-xl px-3.5 py-2 text-rose-300 font-mono font-bold text-right text-xs focus:outline-none shadow-inner"
+                className={`${INPUT_CLASS} font-mono`}
               />
             </div>
-          </div>
-        </div>
 
-        {/* Modal Footer / Real-time Financial Summary */}
-        <div className="px-6 py-4 bg-gradient-to-r from-[#09182d] via-[#071326] to-[#0a1e38] border-t border-sky-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
-          
-          {/* Financial Breakdown Badges */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex flex-col">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Estimate</span>
-              <span className="text-sm font-mono font-bold text-slate-200">
-                Rs {totalSubtotal.toFixed(2)}
-              </span>
-            </div>
-
-            {Number(editAdvancePayment) > 0 && (
-              <div className="flex flex-col border-l border-slate-700/80 pl-3">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Advance</span>
-                <span className="text-sm font-mono font-bold text-emerald-400">
-                  - Rs {Number(editAdvancePayment).toFixed(2)}
-                </span>
+            <div>
+              <label className={LABEL_CLASS}>Estimated Profit</label>
+              <div className="px-3 py-2 rounded-lg bg-[#1A2234] border border-[#2A354D] text-xs font-mono font-semibold text-[#22C55E]">
+                LKR {estimatedProfit.toLocaleString()}
               </div>
-            )}
-
-            {Number(discount) > 0 && (
-              <div className="flex flex-col border-l border-slate-700/80 pl-3">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-rose-400">Discount</span>
-                <span className="text-sm font-mono font-bold text-rose-400">
-                  - Rs {Number(discount).toFixed(2)}
-                </span>
-              </div>
-            )}
-
-            <div className="flex flex-col border-l border-slate-700/80 pl-3">
-              <span className="text-[10px] font-black uppercase tracking-wider text-amber-400">Net Balance Due</span>
-              <span className="text-xl font-mono font-black text-amber-400">
-                Rs {netDue.toFixed(2)}
-              </span>
-            </div>
-
-            <div className="flex flex-col border-l border-slate-700/80 pl-3">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400">Est. Profit</span>
-              <span className="text-xs font-mono font-bold text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded border border-sky-500/20">
-                Rs {estimatedProfit.toFixed(2)}
-              </span>
             </div>
           </div>
 
-          {/* Action Buttons */}
-          <div className="flex items-center gap-2.5 justify-end">
-            {selectedRepair && (modalStatus === 'Completed' || modalStatus === 'Paid') && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (hasPendingBalanceToComplete && hasPendingBalanceToComplete()) {
-                      notify.error("Please mark the pending balance as paid before printing.");
-                      return;
-                    }
-                    const tempJob = { 
-                      ...selectedRepair, 
-                      status: modalStatus, 
-                      calcItems: editCalcItems, 
-                      advancePayment: editAdvancePayment, 
-                      finalPayment: editFinalPayment, 
-                      discount: discount, 
-                      finalTotal: netDue, 
-                      warrantyDays: Number(warrantyDays) || 0 
-                    };
-                    printFinalBill(tempJob);
-                  }}
-                  className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 hover:border-slate-600 font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
-                  title="Print Final Bill"
-                >
-                  <Printer className="w-4 h-4 text-sky-400" />
-                  <span className="hidden sm:inline">Print Bill</span>
-                </button>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead>
+                <tr className="border-b border-[#1E293B] text-[11px] font-medium text-[#94A3B8]">
+                  <th className="py-2 pr-2">Service / Part Description</th>
+                  <th className="py-2 px-2 text-right w-28">Buy Cost (LKR)</th>
+                  <th className="py-2 pl-2 text-right w-32">Selling Price (LKR)</th>
+                  <th className="py-2 pl-2 text-right w-24">Profit</th>
+                  <th className="py-2 pl-2 text-center w-10"></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1E293B]/60">
+                {editCalcItems.map((item, idx) => (
+                  <tr key={idx}>
+                    <td className="py-2 pr-2">
+                      <input
+                        type="text"
+                        value={item.desc}
+                        onChange={e => {
+                          const newItems = [...editCalcItems];
+                          newItems[idx].desc = e.target.value;
+                          setEditCalcItems(newItems);
+                        }}
+                        placeholder="e.g. Service charge, SSD replacement, RAM upgrade..."
+                        className={INPUT_CLASS}
+                      />
+                    </td>
+                    <td className="py-2 px-2">
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={
+                          item.buyingPrice === 0 || item.buyingPrice === '0'
+                            ? ''
+                            : (item.buyingPrice ?? item.cost ?? item.buyCost ?? '')
+                        }
+                        onChange={e => {
+                          const newItems = [...editCalcItems];
+                          const val = e.target.value === '' ? '' : Number(e.target.value);
+                          newItems[idx].buyingPrice = val;
+                          newItems[idx].cost = val;
+                          newItems[idx].buyCost = val;
+                          setEditCalcItems(newItems);
+                        }}
+                        placeholder="0.00"
+                        className={`${INPUT_CLASS} font-mono text-right`}
+                      />
+                    </td>
+                    <td className="py-2 pl-2">
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={item.amount === 0 || item.amount === '0' ? '' : item.amount || ''}
+                        onChange={e => {
+                          const newItems = [...editCalcItems];
+                          newItems[idx].amount = e.target.value === '' ? '' : Number(e.target.value);
+                          setEditCalcItems(newItems);
+                        }}
+                        placeholder="0.00"
+                        className={`${INPUT_CLASS} font-mono text-right`}
+                      />
+                    </td>
+                    <td className="py-2 pl-2 text-right font-mono font-semibold text-[#60A5FA]">
+                      {((Number(item.amount) || 0) - (Number(item.buyingPrice ?? item.cost ?? item.buyCost) || 0)).toFixed(2)}
+                    </td>
+                    <td className="py-2 pl-2 text-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (editCalcItems.length === 1) {
+                            setEditCalcItems([{ desc: '', amount: '', buyingPrice: '', cost: '', buyCost: '' }]);
+                          } else {
+                            setEditCalcItems(editCalcItems.filter((_, i) => i !== idx));
+                          }
+                        }}
+                        className="text-[#94A3B8] hover:text-rose-400 p-1 rounded cursor-pointer"
+                        title="Remove item"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
-                {selectedRepair.whatsapp && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (hasPendingBalanceToComplete && hasPendingBalanceToComplete()) {
-                        notify.error("Please mark the pending balance as paid before sending WhatsApp message.");
-                        return;
-                      }
-                      const tempJob = { 
-                        ...selectedRepair, 
-                        status: modalStatus, 
-                        calcItems: editCalcItems, 
-                        advancePayment: editAdvancePayment, 
-                        finalPayment: editFinalPayment, 
-                        discount: discount, 
-                        finalTotal: netDue, 
-                        warrantyDays: Number(warrantyDays) || 0 
-                      };
-                      const advance = Number(tempJob.advancePayment || 0);
-                      const disc = Number(tempJob.discount || 0);
-                      const itemsText = [];
-                      if (tempJob.parts && tempJob.parts.length > 0) {
-                        tempJob.parts.forEach(p => itemsText.push(`- ${p.name}: Rs ${p.sellingPrice.toFixed(2)}`));
-                      }
-                      if (tempJob.calcItems && tempJob.calcItems.length > 0) {
-                        tempJob.calcItems.filter(i => i.desc).forEach(p => itemsText.push(`- ${p.desc}: Rs ${Number(p.amount || 0).toFixed(2)}`));
-                      }
-                      const itemsString = itemsText.length > 0 ? `\n\nServices & Items:\n${itemsText.join('\n')}\n` : '\n';
-                      let discountStr = disc > 0 ? `\nDiscount: Rs ${disc.toFixed(2)}` : '';
-                      const msg = `Hello ${tempJob.customerName},\n\nYour repair job (Job #${tempJob.id.slice(0, 6).toUpperCase()}) for ${tempJob.deviceType} is now ${tempJob.status}.${itemsString}\nTotal Bill: Rs ${Number(totalSubtotal || 0).toFixed(2)}${discountStr}\nBalance: Rs ${netDue.toFixed(2)}\n\nThank you for choosing DESH Digital Hub.`;
-
-                      let formattedNum = tempJob.whatsapp.replace(/\D/g, '');
-                      if (formattedNum.startsWith('0')) formattedNum = '94' + formattedNum.substring(1);
-                      window.open(`https://wa.me/${formattedNum}?text=${encodeURIComponent(msg)}`, '_blank');
-                    }}
-                    className="px-3.5 py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
-                    title="Send bill via WhatsApp"
-                  >
-                    <Send className="w-4 h-4 text-emerald-400" />
-                    <span className="hidden sm:inline">WhatsApp</span>
-                  </button>
-                )}
-              </>
-            )}
-
-            {!selectedRepair && (
-              <button
-                type="button"
-                onClick={(e) => handleSaveJob(e, true)}
-                className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 hover:border-slate-600 font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
-                title="Save Job and immediately print estimate sheet"
-              >
-                <Printer className="w-4 h-4 text-amber-400" />
-                <span>Save & Print Est.</span>
-              </button>
-            )}
-
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
-              onClick={handleSaveJob}
-              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-black text-xs shadow-lg shadow-sky-500/25 transition-all flex items-center gap-1.5 cursor-pointer"
+              onClick={() => setEditCalcItems([...editCalcItems, { desc: '', amount: '', buyingPrice: '' }])}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-xs font-medium text-[#CBD5E1] cursor-pointer"
             >
-              <Save className="w-4 h-4 stroke-[2.5]" />
-              <span>{selectedRepair ? 'Update Job' : 'Save Job'}</span>
+              <Plus className="w-3.5 h-3.5 text-[#3B82F6]" />
+              <span>Add Itemized Row</span>
             </button>
+
+            {selectedRepair && (modalStatus === 'Completed' || modalStatus === 'Paid') && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (hasPendingBalanceToComplete && hasPendingBalanceToComplete()) {
+                    notify.error('Please mark the pending balance as paid before printing.');
+                    return;
+                  }
+                  printFinalBill({
+                    ...selectedRepair,
+                    status: modalStatus,
+                    calcItems: editCalcItems,
+                    advancePayment: editAdvancePayment,
+                    finalPayment: editFinalPayment,
+                    discount,
+                    finalTotal: balanceDue,
+                    warrantyDays: Number(warrantyDays) || 0
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] text-xs font-semibold text-white cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Print Final Bill</span>
+              </button>
+            )}
           </div>
         </div>
-
-      </div>
+      )}
     </div>
   );
 };

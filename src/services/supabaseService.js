@@ -165,22 +165,32 @@ export const salesService = {
       .order('created_at', { ascending: false });
 
     if (error) throw error;
-    return (data || []).map(s => ({
-      id: s.id,
-      amount: Number(s.amount),
-      discount: Number(s.discount || 0),
-      description: s.description || '',
-      cartItems: s.cart_items || [],
-      isCredit: Boolean(s.is_credit),
-      isAccountSettlement: Boolean(s.is_account_settlement),
-      userId: s.user_id,
-      customerId: s.customer_id,
-      customerName: s.customer_name || 'No Name Provided',
-      customerPhone: s.customer_phone || '',
-      customerArea: s.customer_area || '',
-      timestamp: s.created_at,
-      createdAt: s.created_at
-    }));
+    return (data || []).map(s => {
+      const cartItems = s.cart_items || [];
+      const desc = s.description || '';
+      const isRepair = desc.toLowerCase().startsWith('repair payment:') || cartItems.some(i => i?.isRepairItem);
+      const repairCost = isRepair
+        ? cartItems.reduce((sum, item) => sum + Number(item?.cost || 0) * Number(item?.qty || 1), 0)
+        : 0;
+      return {
+        id: s.id,
+        amount: Number(s.amount),
+        discount: Number(s.discount || 0),
+        description: desc,
+        cartItems,
+        isRepair,
+        cost: repairCost,
+        isCredit: Boolean(s.is_credit),
+        isAccountSettlement: Boolean(s.is_account_settlement),
+        userId: s.user_id,
+        customerId: s.customer_id,
+        customerName: s.customer_name || 'No Name Provided',
+        customerPhone: s.customer_phone || '',
+        customerArea: s.customer_area || '',
+        timestamp: s.created_at,
+        createdAt: s.created_at
+      };
+    });
   },
 
   async createSale({

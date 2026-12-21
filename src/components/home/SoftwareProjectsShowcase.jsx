@@ -156,31 +156,28 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
   return (
     <section
       id="app-store"
-      className={`${isFullPage ? 'py-6 sm:py-10' : 'py-14 sm:py-20 border-t border-sky-500/10'} relative overflow-hidden bg-[#050c18]`}
+      className={`${isFullPage ? 'py-6 sm:py-10' : 'py-14 sm:py-20 border-t border-[#1E293B]'} relative overflow-hidden bg-[#0B0F17]`}
     >
-      {/* Background Glow */}
-      <div className="absolute top-10 left-1/2 -translate-x-1/2 w-[52rem] h-[22rem] bg-sky-500/10 rounded-full blur-[160px] pointer-events-none -z-10" />
-
       <div className="container mx-auto px-4 md:px-6 max-w-7xl relative z-10">
         {/* Home Section Header */}
         {!isFullPage && (
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10 sm:mb-12">
             <div className="max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-sky-500/10 border border-sky-500/25 text-sky-300 text-[11px] font-bold uppercase tracking-wider mb-3">
-                <Store className="w-3.5 h-3.5 text-sky-400" />
+              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#3B82F6]/10 border border-[#3B82F6]/25 text-[#60A5FA] text-[11px] font-bold uppercase tracking-wider mb-3">
+                <Store className="w-3.5 h-3.5 text-[#3B82F6]" />
                 <span>DESH App Store • Free Tools & Platforms</span>
               </div>
-              <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+              <h2 className="text-3xl sm:text-4xl font-bold text-[#F8FAFC] tracking-tight">
                 DESH App Store
               </h2>
-              <p className="text-xs sm:text-sm md:text-base text-slate-300 mt-2 leading-relaxed">
-                අප විසින් නිර්මාණය කළ <span className="text-sky-300 font-semibold">Web Apps, Study Portals සහ Desktop Software</span> සෘජුවම Open කර හෝ Download කර භාවිතා කරන්න — 100% නොමිලේ!
+              <p className="text-xs sm:text-sm md:text-base text-[#94A3B8] mt-2 leading-relaxed">
+                අප විසින් නිර්මාණය කළ <span className="text-[#38BDF8] font-semibold">Web Apps, Study Portals සහ Desktop Software</span> සෘජුවම Open කර හෝ Download කර භාවිතා කරන්න — 100% නොමිලේ!
               </p>
             </div>
 
             <Link
               to="/store"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500 text-sky-300 hover:text-slate-950 border border-sky-400/30 text-xs sm:text-sm font-black transition-all shrink-0 self-start md:self-auto shadow-lg group"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#3B82F6] hover:bg-[#2563EB] text-white text-xs sm:text-sm font-semibold transition-colors shrink-0 self-start md:self-auto group"
             >
               <span>App Store එකට යන්න ({activeApps.length})</span>
               <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
@@ -202,16 +199,16 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
                   key={cat}
                   type="button"
                   onClick={() => setActiveCategory(cat)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap border ${
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap border ${
                     isSelected
-                      ? 'bg-gradient-to-r from-sky-500 to-cyan-400 text-slate-950 border-sky-400 shadow-[0_0_20px_rgba(56,189,248,0.28)]'
-                      : 'bg-[#071326] text-slate-300 hover:text-white border-slate-800 hover:border-sky-500/40'
+                      ? 'bg-[#3B82F6] text-white border-[#3B82F6]'
+                      : 'bg-[#141B2A] text-[#94A3B8] hover:text-[#F8FAFC] border-[#1F2A3F] hover:border-[#2A354D]'
                   }`}
                 >
                   <span>{cat}</span>
                   <span
-                    className={`text-[10px] font-mono px-1.5 py-0.2 rounded-md ${
-                      isSelected ? 'bg-slate-950/20 text-slate-950 font-black' : 'bg-slate-900 text-slate-400'
+                    className={`text-[10px] font-mono tabular-nums px-1.5 py-0.2 rounded-md ${
+                      isSelected ? 'bg-white/20 text-white font-bold' : 'bg-[#0F1521] text-[#94A3B8]'
                     }`}
                   >
                     {count}
@@ -223,13 +220,13 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
 
           {isFullPage && (
             <div className="relative w-full sm:w-72">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search apps, PDF, OCR, past papers..."
-                className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#071326] border border-slate-800 focus:border-sky-500/60 focus:outline-none text-xs sm:text-sm text-slate-200 placeholder:text-slate-500"
+                className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:outline-none text-xs sm:text-sm text-[#F8FAFC] placeholder:text-[#64748B]"
               />
             </div>
           )}
@@ -237,10 +234,10 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
 
         {/* App Store Cards Grid */}
         {visibleApps.length === 0 ? (
-          <div className="rounded-3xl border border-slate-800/80 bg-[#071326]/70 p-10 text-center space-y-2">
-            <Store className="w-8 h-8 text-slate-500 mx-auto" />
-            <p className="text-sm font-bold text-slate-300">No apps matched your search.</p>
-            <p className="text-xs text-slate-500">Try clearing the filter or search query.</p>
+          <div className="rounded-2xl border border-[#1F2A3F] bg-[#141B2A] p-10 text-center space-y-2">
+            <Store className="w-8 h-8 text-[#64748B] mx-auto" />
+            <p className="text-sm font-bold text-[#F8FAFC]">No apps matched your search.</p>
+            <p className="text-xs text-[#94A3B8]">Try clearing the filter or search query.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -251,13 +248,13 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
               return (
                 <article
                   key={app.id}
-                  className={`group rounded-3xl bg-[#071326]/95 border border-sky-500/20 ${theme.ring} transition-all duration-300 overflow-hidden flex flex-col justify-between shadow-xl`}
+                  className="group rounded-2xl bg-[#141B2A] border border-[#1F2A3F] hover:border-[#3B82F6]/50 transition-all duration-200 overflow-hidden flex flex-col justify-between"
                 >
                   <div>
                     {/* Top Store Preview Image (Unobstructed Artwork) */}
                     <div
                       onClick={() => openAppModal(app)}
-                      className="relative aspect-[16/9] overflow-hidden bg-[#060f1f] cursor-pointer border-b border-slate-800/80"
+                      className="relative aspect-[16/9] overflow-hidden bg-[#0F1521] cursor-pointer border-b border-[#1E293B]"
                     >
                       <img
                         src={app.image || FALLBACK_IMAGE}
@@ -274,7 +271,7 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
                       <div className="flex items-start gap-3.5">
                         <div
                           onClick={() => openAppModal(app)}
-                          className={`w-13 h-13 rounded-2xl bg-gradient-to-br ${theme.iconBox} flex items-center justify-center shadow-lg shrink-0 cursor-pointer group-hover:scale-105 transition-transform`}
+                          className={`w-12 h-12 rounded-xl bg-gradient-to-br ${theme.iconBox} flex items-center justify-center shrink-0 cursor-pointer group-hover:scale-105 transition-transform`}
                         >
                           <AppStoreIcon app={app} className="w-6 h-6" />
                         </div>
@@ -283,26 +280,26 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
                           <div className="flex items-center justify-between gap-2">
                             <h3
                               onClick={() => openAppModal(app)}
-                              className="text-lg font-black text-white group-hover:text-sky-300 transition-colors truncate cursor-pointer"
+                              className="text-lg font-bold text-[#F8FAFC] group-hover:text-[#60A5FA] transition-colors truncate cursor-pointer"
                             >
                               {app.title}
                             </h3>
                             {app.version && (
-                              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-slate-900 text-slate-300 border border-slate-800 shrink-0">
+                              <span className="text-[10px] font-mono tabular-nums font-bold px-2 py-0.5 rounded-md bg-[#0F1521] text-[#94A3B8] border border-[#1E293B] shrink-0">
                                 {app.version}
                               </span>
                             )}
                           </div>
                           {app.subtitle && (
-                            <p className="text-xs font-semibold text-sky-400 truncate mt-0.5">
+                            <p className="text-xs font-semibold text-[#38BDF8] truncate mt-0.5">
                               {app.subtitle}
                             </p>
                           )}
                           <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${theme.badge}`}>
+                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${theme.badge}`}>
                               {app.platform}
                             </span>
-                            <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#22C55E]/15 text-[#4ADE80] border border-[#22C55E]/30">
                               {app.priceBadge || 'Free'}
                             </span>
                           </div>
@@ -310,7 +307,7 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
                       </div>
 
                       {/* Description */}
-                      <p className="text-xs text-slate-300 leading-relaxed line-clamp-3">
+                      <p className="text-xs text-[#94A3B8] leading-relaxed line-clamp-3">
                         {app.description}
                       </p>
 
@@ -320,7 +317,7 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
                           {app.highlights.slice(0, 4).map((tag) => (
                             <span
                               key={tag}
-                              className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-900/90 text-slate-300 border border-slate-800"
+                              className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-[#0F1521] text-[#94A3B8] border border-[#1E293B]"
                             >
                               {tag}
                             </span>
@@ -331,13 +328,13 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
                   </div>
 
                   {/* Store Action Row */}
-                  <div className="px-5 py-3.5 border-t border-slate-800/80 bg-slate-950/45 flex items-center gap-2.5">
+                  <div className="px-5 py-3.5 border-t border-[#1E293B] bg-[#0F1521]/60 flex items-center gap-2.5">
                     {app.appUrl && (
                       <a
                         href={app.appUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-gradient-to-r ${theme.btn} text-xs font-black transition-all shadow-lg`}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-[#3B82F6] hover:bg-[#2563EB] text-white text-xs font-semibold transition-colors"
                       >
                         {isDownload ? (
                           <>
@@ -356,10 +353,10 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
                     <button
                       type="button"
                       onClick={() => openAppModal(app)}
-                      className={`${app.appUrl ? '' : 'flex-1 '}inline-flex items-center justify-center gap-1.5 py-2.5 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 hover:text-white border border-slate-700/80 text-xs font-bold transition-colors cursor-pointer`}
+                      className={`${app.appUrl ? '' : 'flex-1 '}inline-flex items-center justify-center gap-1.5 py-2.5 px-3.5 rounded-xl bg-[#1A2234] hover:bg-[#232E45] text-[#F8FAFC] border border-[#2A354D] text-xs font-semibold transition-colors cursor-pointer`}
                       title="App Details & Features"
                     >
-                      <Info className="w-3.5 h-3.5 text-sky-400" />
+                      <Info className="w-3.5 h-3.5 text-[#38BDF8]" />
                       <span>විස්තර</span>
                     </button>
                   </div>
@@ -375,32 +372,32 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
       {/* ======================================================== */}
       {selectedApp && createPortal(
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-slate-950/90 backdrop-blur-md"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-[#0B0F17]/90 backdrop-blur-md"
           onClick={() => setSelectedApp(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-[#071326] border border-sky-500/30 rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-[0_25px_80px_rgba(0,0,0,0.9)] overflow-hidden"
+            className="bg-[#141B2A] border border-[#1F2A3F] rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden"
           >
             {/* App Store Modal Header */}
-            <div className="px-5 sm:px-6 py-4 border-b border-slate-800/80 bg-[#0a1a33] flex items-center justify-between gap-4 shrink-0">
+            <div className="px-5 sm:px-6 py-4 border-b border-[#1E293B] bg-[#0F1521] flex items-center justify-between gap-4 shrink-0">
               <div className="flex items-center gap-3.5 min-w-0">
                 <div
-                  className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br ${(ACCENT_THEMES[selectedApp.accent] || ACCENT_THEMES.sky).iconBox} flex items-center justify-center shadow-lg shrink-0`}
+                  className={`w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-gradient-to-br ${(ACCENT_THEMES[selectedApp.accent] || ACCENT_THEMES.sky).iconBox} flex items-center justify-center shrink-0`}
                 >
                   <AppStoreIcon app={selectedApp} className="w-6 h-6 sm:w-7 sm:h-7" />
                 </div>
 
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-base sm:text-xl font-black text-white truncate">
+                    <h3 className="text-base sm:text-xl font-bold text-[#F8FAFC] truncate">
                       {selectedApp.title}
                     </h3>
-                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 uppercase">
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#22C55E]/15 text-[#4ADE80] border border-[#22C55E]/30 uppercase">
                       {selectedApp.priceBadge || 'Free'}
                     </span>
                   </div>
-                  <p className="text-xs text-sky-400 font-semibold truncate">
+                  <p className="text-xs text-[#38BDF8] font-medium truncate">
                     {selectedApp.subtitle || selectedApp.category}
                   </p>
                 </div>
@@ -409,7 +406,7 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
               <button
                 type="button"
                 onClick={() => setSelectedApp(null)}
-                className="p-2 rounded-xl bg-slate-900 hover:bg-rose-600 text-slate-300 hover:text-white border border-slate-700 transition-colors cursor-pointer shrink-0"
+                className="p-2 rounded-xl bg-[#1A2234] hover:bg-rose-600 text-[#94A3B8] hover:text-white border border-[#2A354D] transition-colors cursor-pointer shrink-0"
                 aria-label="Close App Details"
               >
                 <X className="w-5 h-5" />
@@ -420,12 +417,12 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
             <div className="p-5 sm:p-6 overflow-y-auto space-y-6 custom-scrollbar">
               {/* Screenshot Stage */}
               <div className="space-y-3">
-                <div className="relative rounded-2xl overflow-hidden border border-slate-800 bg-slate-950 aspect-video flex items-center justify-center">
+                <div className="relative rounded-xl overflow-hidden border border-[#1E293B] bg-[#0B0F17] aspect-video flex items-center justify-center">
                   <img
                     src={modalImages[activeImageIdx] || FALLBACK_IMAGE}
                     alt={`${selectedApp.title} preview ${activeImageIdx + 1}`}
                     onError={(e) => { e.currentTarget.src = FALLBACK_IMAGE; }}
-                    className="w-full h-full object-contain bg-slate-950"
+                    className="w-full h-full object-contain bg-[#0B0F17]"
                   />
 
                   {modalImages.length > 1 && (
@@ -433,7 +430,7 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
                       <button
                         type="button"
                         onClick={handlePrevImage}
-                        className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-900/85 hover:bg-sky-500 hover:text-slate-950 text-white border border-white/20 flex items-center justify-center cursor-pointer transition-all"
+                        className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#141B2A]/90 hover:bg-[#3B82F6] text-[#F8FAFC] border border-[#2A354D] flex items-center justify-center cursor-pointer transition-colors"
                         aria-label="Previous Preview"
                       >
                         <ChevronLeft className="w-5 h-5" />
@@ -441,12 +438,12 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
                       <button
                         type="button"
                         onClick={handleNextImage}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-900/85 hover:bg-sky-500 hover:text-slate-950 text-white border border-white/20 flex items-center justify-center cursor-pointer transition-all"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#141B2A]/90 hover:bg-[#3B82F6] text-[#F8FAFC] border border-[#2A354D] flex items-center justify-center cursor-pointer transition-colors"
                         aria-label="Next Preview"
                       >
                         <ChevronRight className="w-5 h-5" />
                       </button>
-                      <span className="absolute bottom-3 right-3 text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-black/70 text-sky-300 border border-white/15">
+                      <span className="absolute bottom-3 right-3 text-[11px] font-mono tabular-nums px-2.5 py-0.5 rounded-full bg-[#0B0F17]/90 text-[#38BDF8] border border-[#1E293B]">
                         {activeImageIdx + 1} / {modalImages.length}
                       </span>
                     </>
@@ -462,8 +459,8 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
                         onClick={() => setActiveImageIdx(idx)}
                         className={`w-20 h-12 rounded-lg overflow-hidden border-2 transition-all shrink-0 cursor-pointer ${
                           activeImageIdx === idx
-                            ? 'border-sky-400 ring-2 ring-sky-400/30'
-                            : 'border-slate-800 opacity-60 hover:opacity-100'
+                            ? 'border-[#3B82F6] ring-2 ring-[#3B82F6]/30'
+                            : 'border-[#1E293B] opacity-60 hover:opacity-100'
                         }`}
                       >
                         <img src={imgUrl} alt="" className="w-full h-full object-cover" />
@@ -477,24 +474,24 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2 space-y-4">
                   <div className="space-y-2">
-                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-sky-400" />
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-[#3B82F6]" />
                       <span>About This App</span>
                     </h4>
-                    <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-line">
+                    <p className="text-sm text-[#94A3B8] leading-relaxed whitespace-pre-line">
                       {selectedApp.fullDescription || selectedApp.description}
                     </p>
                   </div>
 
                   {selectedApp.features.length > 0 && (
                     <div className="pt-2 space-y-2.5">
-                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-400">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
                         Key Features
                       </h4>
                       <ul className="space-y-2">
                         {selectedApp.features.map((feat, i) => (
-                          <li key={i} className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-200">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                          <li key={i} className="flex items-start gap-2.5 text-xs sm:text-sm text-[#F8FAFC]">
+                            <CheckCircle2 className="w-4 h-4 text-[#22C55E] shrink-0 mt-0.5" />
                             <span>{feat}</span>
                           </li>
                         ))}
@@ -504,23 +501,23 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
                 </div>
 
                 {/* Right Info & Launch Panel */}
-                <div className="space-y-4 bg-slate-950/75 border border-slate-800 rounded-2xl p-4 h-fit">
+                <div className="space-y-4 bg-[#0F1521] border border-[#1E293B] rounded-xl p-4 h-fit">
                   <div className="space-y-2 text-xs">
-                    <div className="flex items-center justify-between py-1 border-b border-slate-800/80">
-                      <span className="text-slate-400">Platform</span>
-                      <span className="font-bold text-slate-200">{selectedApp.platform}</span>
+                    <div className="flex items-center justify-between py-1.5 border-b border-[#1E293B]">
+                      <span className="text-[#94A3B8]">Platform</span>
+                      <span className="font-semibold text-[#F8FAFC]">{selectedApp.platform}</span>
                     </div>
-                    <div className="flex items-center justify-between py-1 border-b border-slate-800/80">
-                      <span className="text-slate-400">Version</span>
-                      <span className="font-mono font-bold text-sky-300">{selectedApp.version || 'Latest'}</span>
+                    <div className="flex items-center justify-between py-1.5 border-b border-[#1E293B]">
+                      <span className="text-[#94A3B8]">Version</span>
+                      <span className="font-mono tabular-nums font-bold text-[#38BDF8]">{selectedApp.version || 'Latest'}</span>
                     </div>
-                    <div className="flex items-center justify-between py-1 border-b border-slate-800/80">
-                      <span className="text-slate-400">Access</span>
-                      <span className="font-bold text-emerald-400">{selectedApp.priceBadge || 'Free'}</span>
+                    <div className="flex items-center justify-between py-1.5 border-b border-[#1E293B]">
+                      <span className="text-[#94A3B8]">Access</span>
+                      <span className="font-semibold text-[#4ADE80]">{selectedApp.priceBadge || 'Free'}</span>
                     </div>
-                    <div className="flex items-center justify-between py-1">
-                      <span className="text-slate-400">Publisher</span>
-                      <span className="font-semibold text-slate-300">{selectedApp.developer || 'DESH Digital Hub'}</span>
+                    <div className="flex items-center justify-between py-1.5">
+                      <span className="text-[#94A3B8]">Publisher</span>
+                      <span className="font-semibold text-[#F8FAFC]">{selectedApp.developer || 'DESH Digital Hub'}</span>
                     </div>
                   </div>
 
@@ -530,7 +527,7 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
                         href={selectedApp.appUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className={`w-full py-3 px-4 rounded-xl bg-gradient-to-r ${(ACCENT_THEMES[selectedApp.accent] || ACCENT_THEMES.sky).btn} text-xs font-black flex items-center justify-center gap-2 transition-all shadow-lg`}
+                        className="w-full py-2.5 px-4 rounded-xl bg-[#3B82F6] hover:bg-[#2563EB] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
                       >
                         {selectedApp.actionType === 'download' ? (
                           <>
@@ -550,9 +547,9 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
                       <button
                         type="button"
                         onClick={() => handleCopyAppLink(selectedApp)}
-                        className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        className="w-full py-2.5 px-4 rounded-xl bg-[#1A2234] hover:bg-[#232E45] text-[#F8FAFC] border border-[#2A354D] text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                       >
-                        <Share2 className="w-3.5 h-3.5 text-sky-400" />
+                        <Share2 className="w-3.5 h-3.5 text-[#38BDF8]" />
                         <span>Copy App Link</span>
                       </button>
                     )}
@@ -560,7 +557,7 @@ export default function SoftwareProjectsShowcase({ mode = 'home' }) {
                     <button
                       type="button"
                       onClick={() => handleSupportWhatsApp(selectedApp)}
-                      className="w-full py-2.5 px-4 rounded-xl bg-[#25D366]/15 hover:bg-[#25D366] text-[#25D366] hover:text-slate-950 border border-[#25D366]/35 text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer"
+                      className="w-full py-2.5 px-4 rounded-xl bg-[#22C55E]/10 hover:bg-[#22C55E] text-[#4ADE80] hover:text-slate-950 border border-[#22C55E]/30 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                     >
                       <WhatsAppIcon className="w-4 h-4" />
                       <span>App Support (WhatsApp)</span>

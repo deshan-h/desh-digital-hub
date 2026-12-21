@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   ChevronLeft, 
@@ -12,6 +12,7 @@ import { settingsService } from '../../services/supabaseService';
 // ========================================================
 // SAMPLE WORKS (FULL-IMAGE CARDS WITH DARK SHADOW OVERLAY)
 // ========================================================
+// eslint-disable-next-line react-refresh/only-export-components
 export const SAMPLE_WORKS = [
   {
     id: 'sample-cv',
@@ -252,10 +253,7 @@ export default function OnlinePortfolioGallery() {
   };
 
   return (
-    <section id="our-works" className="py-14 sm:py-20 relative overflow-hidden bg-[#050c18] border-b border-sky-500/10">
-      
-      {/* Background Ambient Glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[55rem] h-[28rem] bg-sky-600/10 rounded-full blur-[170px] pointer-events-none -z-10 mix-blend-screen" />
+    <section id="our-works" className="py-14 sm:py-20 relative overflow-hidden bg-[#0B0F17] border-b border-[#1E293B]">
 
       <div className="container mx-auto px-4 md:px-6 max-w-7xl relative z-10">
         
@@ -263,11 +261,11 @@ export default function OnlinePortfolioGallery() {
         {/* HEADER: CENTER ALIGNED AS IN USER SKETCH                 */}
         {/* ======================================================== */}
         <div className="flex flex-col items-center justify-center text-center max-w-3xl mx-auto mb-8 sm:mb-12">
-          <h2 className="text-3xl sm:text-4xl md:text-5xl font-black text-white tracking-tight">
+          <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold text-[#F8FAFC] tracking-tight">
             Our Works
           </h2>
 
-          <p className="text-xs sm:text-sm md:text-base text-slate-300 mt-2.5 font-medium leading-relaxed max-w-2xl mx-auto">
+          <p className="text-xs sm:text-sm md:text-base text-[#94A3B8] mt-2.5 font-medium leading-relaxed max-w-2xl mx-auto">
             අප විසින් උසස් තාක්ෂණයෙන් හා නිරවද්‍යතාවයෙන් යුතුව නිමවා ලබාදුන් වෘත්තීය CV, ග්‍රැෆික් නිර්මාණ, පොත් බයින්ඩින්, පරිගණක අලුත්වැඩියා හා දෘඩාංග/මෘදුකාංග නඩත්තු (Computer Repairing & Support) මෙන්ම ඔන්ලයින් අයදුම්පත් සාම්පල.
           </p>
         </div>
@@ -325,15 +323,15 @@ export default function OnlinePortfolioGallery() {
                     else if (style.isRight) handleNext();
                     else if (style.isCenter) setSelectedSample(work);
                   }}
-                  className={`absolute w-[76vw] max-w-[285px] sm:w-[320px] md:w-[350px] lg:w-[370px] xl:w-[390px] h-[395px] sm:h-[450px] md:h-[490px] lg:h-[530px] rounded-3xl sm:rounded-[36px] overflow-hidden select-none isolate transition-all duration-300 bg-[#071326] ${
+                  className={`absolute w-[76vw] max-w-[285px] sm:w-[320px] md:w-[350px] lg:w-[370px] xl:w-[390px] h-[395px] sm:h-[450px] md:h-[490px] lg:h-[530px] rounded-2xl sm:rounded-3xl overflow-hidden select-none isolate transition-all duration-300 bg-[#141B2A] ${
                     style.isCenter 
-                      ? 'border-2 border-sky-400 shadow-[0_25px_60px_rgba(0,0,0,0.9),0_0_35px_rgba(56,189,248,0.35)] ring-2 ring-sky-400/20' 
-                      : 'border border-sky-500/25 shadow-xl hover:border-sky-400/50 hover:opacity-85'
+                      ? 'border-2 border-[#3B82F6] shadow-2xl ring-2 ring-[#3B82F6]/20' 
+                      : 'border border-[#1F2A3F] shadow-xl hover:border-[#2A354D] hover:opacity-85'
                   }`}
                   style={{ cursor: style.cursor }}
                 >
                   {/* Subtle Shimmer Skeleton while image loads */}
-                  <div className="absolute inset-0 bg-gradient-to-tr from-slate-900 via-sky-950/40 to-slate-900 animate-pulse pointer-events-none -z-10" />
+                  <div className="absolute inset-0 bg-[#1A2234] animate-pulse pointer-events-none -z-10" />
 
                   {/* Full Card Edge-to-Edge Image (Fills the entire card) */}
                   <img 
@@ -346,24 +344,24 @@ export default function OnlinePortfolioGallery() {
                   />
 
                   {/* Top Subtle Vignette */}
-                  <div className="absolute inset-x-0 top-0 h-20 sm:h-24 bg-gradient-to-b from-black/80 via-black/30 to-transparent pointer-events-none z-10" />
+                  <div className="absolute inset-x-0 top-0 h-20 sm:h-24 bg-gradient-to-b from-[#0B0F17]/80 via-[#0B0F17]/30 to-transparent pointer-events-none z-10" />
 
                   {/* Zoom indicator on active center card */}
                   {style.isCenter && (
                     <div className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 z-20 pointer-events-none">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-sky-300 text-[10px] sm:text-[11px] font-bold shadow-lg">
-                        <ZoomIn className="w-3 sm:w-3.5 h-3 sm:h-3.5 text-sky-400" />
+                      <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-[#141B2A]/95 border border-[#2A354D] text-[#38BDF8] text-[10px] sm:text-[11px] font-semibold">
+                        <ZoomIn className="w-3 sm:w-3.5 h-3 sm:h-3.5 text-[#3B82F6]" />
                         <span>Click to Zoom</span>
                       </span>
                     </div>
                   )}
 
                   {/* Bottom Dark Gradient Shadow covering description area */}
-                  <div className="absolute inset-x-0 bottom-0 pt-20 sm:pt-28 pb-4 sm:pb-6 px-4 sm:px-6 bg-gradient-to-t from-black via-black/90 to-transparent z-20 flex flex-col justify-end text-left pointer-events-none">
-                    <h3 className="text-base sm:text-lg md:text-xl font-black text-white leading-tight drop-shadow-md">
+                  <div className="absolute inset-x-0 bottom-0 pt-20 sm:pt-28 pb-4 sm:pb-6 px-4 sm:px-6 bg-gradient-to-t from-[#0B0F17] via-[#0B0F17]/90 to-transparent z-20 flex flex-col justify-end text-left pointer-events-none">
+                    <h3 className="text-base sm:text-lg md:text-xl font-bold text-[#F8FAFC] leading-tight">
                       {work.title}
                     </h3>
-                    <p className="text-[11px] sm:text-xs md:text-sm text-slate-300 mt-1 line-clamp-2 leading-relaxed font-normal">
+                    <p className="text-[11px] sm:text-xs md:text-sm text-[#94A3B8] mt-1 line-clamp-2 leading-relaxed font-normal">
                       {work.description}
                     </p>
                   </div>
@@ -376,7 +374,7 @@ export default function OnlinePortfolioGallery() {
           <button
             type="button"
             onClick={handlePrev}
-            className="absolute left-1 sm:left-3 lg:left-4 top-1/2 -translate-y-1/2 w-9 h-9 sm:w-12 sm:h-12 rounded-full bg-[#08162e]/90 hover:bg-sky-600 text-white border border-sky-400/30 shadow-2xl flex items-center justify-center transition-all hover:scale-110 active:scale-95 cursor-pointer z-40 backdrop-blur-md"
+            className="absolute left-1 sm:left-3 lg:left-4 top-1/2 -translate-y-1/2 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-[#141B2A]/95 hover:bg-[#3B82F6] text-[#F8FAFC] border border-[#2A354D] shadow-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer z-40"
             title="Previous"
             aria-label="Previous Work"
           >
@@ -386,7 +384,7 @@ export default function OnlinePortfolioGallery() {
           <button
             type="button"
             onClick={handleNext}
-            className="absolute right-1 sm:right-3 lg:right-4 top-1/2 -translate-y-1/2 w-9 h-9 sm:w-12 sm:h-12 rounded-full bg-[#08162e]/90 hover:bg-sky-600 text-white border border-sky-400/30 shadow-2xl flex items-center justify-center transition-all hover:scale-110 active:scale-95 cursor-pointer z-40 backdrop-blur-md"
+            className="absolute right-1 sm:right-3 lg:right-4 top-1/2 -translate-y-1/2 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-[#141B2A]/95 hover:bg-[#3B82F6] text-[#F8FAFC] border border-[#2A354D] shadow-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer z-40"
             title="Next"
             aria-label="Next Work"
           >
@@ -396,16 +394,16 @@ export default function OnlinePortfolioGallery() {
           {/* ======================================================== */}
           {/* DOTS PAGINATION (MATCHING USER'S 4-DOT SKETCH)           */}
           {/* ======================================================== */}
-          <div className="flex items-center justify-center gap-3 mt-6 sm:mt-8">
+          <div className="flex items-center justify-center gap-2.5 mt-6 sm:mt-8">
             {displayWorks.map((_, dotIdx) => (
               <button
                 key={dotIdx}
                 type="button"
                 onClick={() => setCurrentIndex(dotIdx)}
-                className={`transition-all duration-300 rounded-full cursor-pointer ${
+                className={`transition-all duration-200 rounded-full cursor-pointer ${
                   safeCurrentIndex === dotIdx
-                    ? 'w-7 h-2.5 bg-gradient-to-r from-sky-400 to-cyan-300 shadow-[0_0_12px_rgba(56,189,248,0.8)]'
-                    : 'w-2.5 h-2.5 bg-slate-700 hover:bg-slate-500'
+                    ? 'w-7 h-2 bg-[#3B82F6]'
+                    : 'w-2 h-2 bg-[#2A354D] hover:bg-[#94A3B8]'
                 }`}
                 title={`Go to slide ${dotIdx + 1}`}
                 aria-label={`Slide ${dotIdx + 1}`}
@@ -445,7 +443,7 @@ export default function OnlinePortfolioGallery() {
               </button>
 
               {/* Main Zoomed Image Container with Next/Prev Arrow Controls */}
-              <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden border border-sky-400/30 shadow-[0_25px_70px_rgba(0,0,0,0.95),0_0_40px_rgba(56,189,248,0.25)] bg-[#071326] flex items-center justify-center max-h-[72vh] w-full">
+              <div className="relative rounded-2xl overflow-hidden border border-[#1F2A3F] shadow-2xl bg-[#141B2A] flex items-center justify-center max-h-[72vh] w-full">
                 <img 
                   src={selectedSample.image} 
                   alt={selectedSample.title} 
@@ -460,7 +458,7 @@ export default function OnlinePortfolioGallery() {
                       e.stopPropagation();
                       handleZoomPrev();
                     }}
-                    className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-slate-900/80 hover:bg-sky-500 hover:text-slate-950 text-white border border-white/20 shadow-xl flex items-center justify-center transition-all hover:scale-110 active:scale-95 cursor-pointer z-30 backdrop-blur-md"
+                    className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#141B2A]/90 hover:bg-[#3B82F6] text-[#F8FAFC] border border-[#2A354D] shadow-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer z-30"
                     title="Previous Image (Left Arrow)"
                   >
                     <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
@@ -475,7 +473,7 @@ export default function OnlinePortfolioGallery() {
                       e.stopPropagation();
                       handleZoomNext();
                     }}
-                    className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-slate-900/80 hover:bg-sky-500 hover:text-slate-950 text-white border border-white/20 shadow-xl flex items-center justify-center transition-all hover:scale-110 active:scale-95 cursor-pointer z-30 backdrop-blur-md"
+                    className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#141B2A]/90 hover:bg-[#3B82F6] text-[#F8FAFC] border border-[#2A354D] shadow-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer z-30"
                     title="Next Image (Right Arrow)"
                   >
                     <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
@@ -485,7 +483,7 @@ export default function OnlinePortfolioGallery() {
                 {/* Counter Tag */}
                 {total > 1 && (
                   <div className="absolute top-3 left-3 z-30 pointer-events-none">
-                    <span className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md text-sky-300 border border-white/20 shadow-md">
+                    <span className="text-[11px] font-mono tabular-nums font-bold px-2.5 py-1 rounded-full bg-[#0B0F17]/90 text-[#38BDF8] border border-[#1E293B]">
                       {(displayWorks.findIndex(w => w.id === selectedSample.id) + 1)} / {total}
                     </span>
                   </div>
@@ -493,17 +491,17 @@ export default function OnlinePortfolioGallery() {
               </div>
 
               {/* Bottom Small Description Bar */}
-              <div className="w-full mt-3 sm:mt-4 p-4 sm:p-5 rounded-2xl bg-[#071326]/95 border border-sky-500/20 backdrop-blur-md flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xl">
+              <div className="w-full mt-3 sm:mt-4 p-4 sm:p-5 rounded-2xl bg-[#141B2A] border border-[#1F2A3F] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xl">
                 <div className="min-w-0 flex-1 text-left">
-                  <h3 className="text-base sm:text-lg font-black text-white leading-tight">
+                  <h3 className="text-base sm:text-lg font-bold text-[#F8FAFC] leading-tight">
                     {selectedSample.title}
                   </h3>
                   {selectedSample.sinhala && (
-                    <p className="text-xs font-bold text-sky-400 mt-0.5">
+                    <p className="text-xs font-semibold text-[#38BDF8] mt-0.5">
                       {selectedSample.sinhala}
                     </p>
                   )}
-                  <p className="text-xs text-slate-300 mt-1 leading-relaxed font-normal">
+                  <p className="text-xs text-[#94A3B8] mt-1 leading-relaxed font-normal">
                     {selectedSample.description}
                   </p>
                 </div>
@@ -512,7 +510,7 @@ export default function OnlinePortfolioGallery() {
                   <button
                     type="button"
                     onClick={() => handleWhatsAppForSample(selectedSample)}
-                    className="px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-slate-950 text-xs font-black transition-all shadow-lg flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-[#22C55E] hover:bg-[#16A34A] text-slate-950 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
                     title="Inquire via WhatsApp"
                   >
                     <WhatsAppIcon className="w-3.5 h-3.5" />

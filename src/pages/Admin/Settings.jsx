@@ -1,5 +1,4 @@
-import React, { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import { useState, useEffect } from 'react';
 import { settingsService } from '../../services/supabaseService';
 import { supabase } from '../../config/supabase';
 import { uploadToCloudflare, compressAndConvertToWebP } from '../../services/cloudflareStorage';
@@ -9,31 +8,30 @@ import { SAMPLE_WORKS } from '../../components/home/OnlinePortfolioGallery';
 import { notify } from '../../utils/toast';
 import { BannerEditModal, WorkersAiModal, ServiceEditModal, WorkEditModal } from './SettingsComponents';
 import SettingsProjectsTab from './SettingsProjectsTab';
+import SettingsAppearanceTab from './SettingsAppearanceTab';
 import { getCachedStoreApps } from '../../constants/projectsData';
-import { 
-  Save, 
-  Plus, 
-  Trash2, 
-  Image as ImageIcon, 
-  UploadCloud, 
-  Eye, 
-  EyeOff, 
-  ArrowUp, 
-  ArrowDown, 
-  Database, 
-  Sliders, 
-  CheckCircle2, 
-  RefreshCw, 
-  Sparkles, 
-  Clock, 
-  Check, 
-  Activity, 
+import { applyAppearanceTheme, readStoredAppearance, DEFAULT_APPEARANCE } from '../../utils/appearanceTheme';
+import {
+  Save,
+  Plus,
+  Trash2,
+  Image as ImageIcon,
+  UploadCloud,
+  Eye,
+  EyeOff,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ArrowDown,
+  Database,
+  RefreshCw,
+  Sparkles,
+  Check,
+  Activity,
   X,
   Edit,
   Hash,
-  Wand2,
   Zap,
-  ArrowRight,
   RotateCcw,
   Layers,
   Palette,
@@ -68,9 +66,51 @@ const DEFAULT_BANNERS = [
   }
 ];
 
-export default function Settings({ isAdmin }) {
+const CARD_CLASS = 'bg-[#141B2A] border border-[#1F2A3F] rounded-[12px]';
+const SUBCARD_CLASS = 'bg-[#0F1521] border border-[#1E293B] rounded-[12px]';
+const INPUT_CLASS =
+  'w-full bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-[#F8FAFC] placeholder:text-[#64748B] text-xs px-3 py-2 rounded-lg outline-none transition-colors duration-150';
+const LABEL_CLASS = 'text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8] block mb-1.5';
+const PRIMARY_BTN_CLASS =
+  'inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] text-white font-semibold text-xs transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+const SECONDARY_BTN_CLASS =
+  'inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[#F8FAFC] font-medium text-xs transition-colors duration-150 cursor-pointer disabled:opacity-50';
+
+export default function Settings() {
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('ad-posts'); // 'ad-posts' | 'storage'
+  const [activeTab, setActiveTab] = useState('hub'); // 'hub' | 'appearance' | 'ad-posts' | 'services' | 'our-works' | 'software-projects' | 'storage'
+  const [appearance, setAppearance] = useState(() => readStoredAppearance());
+  const [savingAppearance, setSavingAppearance] = useState(false);
+
+  const handleChangeAppearance = (next) => {
+    const resolved = applyAppearanceTheme(next, true);
+    setAppearance(resolved);
+  };
+
+  const handleSaveAppearance = async () => {
+    setSavingAppearance(true);
+    try {
+      const resolved = applyAppearanceTheme(appearance, true);
+      await settingsService.saveSetting('appearance_theme', resolved);
+      notify.success('Appearance theme saved!');
+    } catch (err) {
+      console.error('Error saving appearance:', err);
+      notify.error('Saved locally, but failed to sync appearance to cloud.');
+    } finally {
+      setSavingAppearance(false);
+    }
+  };
+
+  const handleResetAppearance = async () => {
+    const resolved = applyAppearanceTheme(DEFAULT_APPEARANCE, true);
+    setAppearance(resolved);
+    try {
+      await settingsService.saveSetting('appearance_theme', resolved);
+      notify.success('Restored default sidebar & button colors');
+    } catch {
+      notify.success('Restored default colors locally');
+    }
+  };
 
   // ==========================================
   // 1. AD POST / BANNERS STATE
@@ -222,62 +262,74 @@ export default function Settings({ isAdmin }) {
   const [projectsCount, setProjectsCount] = useState(() => getCachedStoreApps().length);
 
   useEffect(() => {
-    fetchInitialSettings();
+    let active = true;
+    const loadInitialSettings = async () => {
+      try {
+        // 1. Fetch Banners
+        const bannersData = await settingsService.getSetting('banners').catch(() => null);
+        if (!active) return;
+
+        if (bannersData && Array.isArray(bannersData.items)) {
+          const items = bannersData.items.map((b, idx) => ({
+            ...b,
+            order: b.order !== undefined && b.order !== null ? Number(b.order) : idx + 1
+          }));
+          items.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+          setBanners(items);
+        } else {
+          setBanners(DEFAULT_BANNERS.map((b, idx) => ({ ...b, order: idx + 1 })));
+        }
+
+        // 2. Fetch Public Services & Categories
+        const servicesData = await settingsService.getSetting('public_services').catch(() => null);
+        if (!active) return;
+        if (servicesData && Array.isArray(servicesData.items) && servicesData.items.length > 0) {
+          const items = servicesData.items.map((s, idx) => ({
+            ...s,
+            order: s.order !== undefined && s.order !== null ? Number(s.order) : idx + 1,
+            items: Array.isArray(s.items) ? s.items : []
+          }));
+          items.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+          setServicesList(items);
+        } else {
+          setServicesList(DEFAULT_SERVICES.map((s, idx) => ({ ...s, order: idx + 1, active: true })));
+        }
+
+        // 3. Fetch Our Works Showcase Portfolio
+        const worksData = await settingsService.getSetting('our_works').catch(() => null);
+        if (!active) return;
+        if (worksData && Array.isArray(worksData.items) && worksData.items.length > 0) {
+          const items = worksData.items.map((w, idx) => ({
+            ...w,
+            order: w.order !== undefined && w.order !== null ? Number(w.order) : idx + 1,
+            highlights: Array.isArray(w.highlights) ? w.highlights : []
+          }));
+          items.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+          setWorksList(items);
+          localStorage.setItem('desh_our_works', JSON.stringify(items));
+        } else {
+          const initial = SAMPLE_WORKS.map((w, idx) => ({ ...w, order: idx + 1, active: true }));
+          setWorksList(initial);
+          localStorage.setItem('desh_our_works', JSON.stringify(initial));
+        }
+        // 4. Fetch Saved Appearance Theme
+        const appearanceData = await settingsService.getSetting('appearance_theme').catch(() => null);
+        if (!active) return;
+        if (appearanceData && (appearanceData.sidebarColor || appearanceData.buttonColor)) {
+          const synced = applyAppearanceTheme(appearanceData, true);
+          setAppearance(synced);
+        }
+      } catch (error) {
+        console.error(error);
+        notify.error('Failed to load settings data');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    loadInitialSettings();
+    return () => { active = false; };
   }, []);
-
-  const fetchInitialSettings = async () => {
-    try {
-      // 1. Fetch Banners
-      const bannersData = await settingsService.getSetting('banners').catch(() => null);
-
-      if (bannersData && Array.isArray(bannersData.items)) {
-        const items = bannersData.items.map((b, idx) => ({
-          ...b,
-          order: b.order !== undefined && b.order !== null ? Number(b.order) : idx + 1
-        }));
-        items.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
-        setBanners(items);
-      } else {
-        setBanners(DEFAULT_BANNERS.map((b, idx) => ({ ...b, order: idx + 1 })));
-      }
-
-      // 2. Fetch Public Services & Categories
-      const servicesData = await settingsService.getSetting('public_services').catch(() => null);
-      if (servicesData && Array.isArray(servicesData.items) && servicesData.items.length > 0) {
-        const items = servicesData.items.map((s, idx) => ({
-          ...s,
-          order: s.order !== undefined && s.order !== null ? Number(s.order) : idx + 1,
-          items: Array.isArray(s.items) ? s.items : []
-        }));
-        items.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
-        setServicesList(items);
-      } else {
-        setServicesList(DEFAULT_SERVICES.map((s, idx) => ({ ...s, order: idx + 1, active: true })));
-      }
-
-      // 3. Fetch Our Works Showcase Portfolio
-      const worksData = await settingsService.getSetting('our_works').catch(() => null);
-      if (worksData && Array.isArray(worksData.items) && worksData.items.length > 0) {
-        const items = worksData.items.map((w, idx) => ({
-          ...w,
-          order: w.order !== undefined && w.order !== null ? Number(w.order) : idx + 1,
-          highlights: Array.isArray(w.highlights) ? w.highlights : []
-        }));
-        items.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
-        setWorksList(items);
-        localStorage.setItem('desh_our_works', JSON.stringify(items));
-      } else {
-        const initial = SAMPLE_WORKS.map((w, idx) => ({ ...w, order: idx + 1, active: true }));
-        setWorksList(initial);
-        localStorage.setItem('desh_our_works', JSON.stringify(initial));
-      }
-    } catch (error) {
-      console.error(error);
-      notify.error('Failed to load settings data');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const saveBannersToSupabase = async (newBanners) => {
     const ordered = newBanners.map((b, idx) => ({
@@ -600,8 +652,8 @@ export default function Settings({ isAdmin }) {
 
   const handleGenerateServiceAiImage = async (target = 'new') => {
     const current = target === 'new' ? newService : editingService;
-    const prompt = target === 'new' 
-      ? (serviceAiPrompt || current?.title || current?.sinhala) 
+    const prompt = target === 'new'
+      ? (serviceAiPrompt || current?.title || current?.sinhala)
       : (editServiceAiPrompt || current?.title || current?.sinhala);
 
     if (!prompt) {
@@ -763,7 +815,9 @@ export default function Settings({ isAdmin }) {
         try {
           const comp = await compressAndConvertToWebP(file, { maxWidth: 1400, quality: 0.82 });
           fileToRead = comp.file;
-        } catch (_) {}
+        } catch {
+          fileToRead = file;
+        }
         url = await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = (ev) => resolve(ev.target.result);
@@ -798,7 +852,9 @@ export default function Settings({ isAdmin }) {
         try {
           const comp = await compressAndConvertToWebP(file, { maxWidth: 1400, quality: 0.82 });
           fileToRead = comp.file;
-        } catch (_) {}
+        } catch {
+          fileToRead = file;
+        }
         url = await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = (ev) => resolve(ev.target.result);
@@ -814,15 +870,6 @@ export default function Settings({ isAdmin }) {
       setEditWorkUploading(false);
       e.target.value = '';
     }
-  };
-
-  const handleAddHighlightToNew = () => {
-    if (!newHighlightInput.trim()) return;
-    setNewWork(prev => ({
-      ...prev,
-      highlights: [...(prev.highlights || []), newHighlightInput.trim()]
-    }));
-    setNewHighlightInput('');
   };
 
   const handleAddWorkItem = async (e) => {
@@ -895,85 +942,106 @@ export default function Settings({ isAdmin }) {
 
   if (loading) return <Loader text="Loading Settings..." subText="Configuring Preferences" />;
 
-  const navTabs = [
+  const settingsHubCards = [
+    {
+      id: 'appearance',
+      title: 'Appearance & Theme',
+      description: 'Customize sidebar frame color, primary button palette, and live admin theme.',
+      icon: Palette,
+      bannerBg: 'bg-[#8B5CF6]/12',
+      iconBox: 'bg-[#8B5CF6]/20 text-[#A78BFA] border border-[#8B5CF6]/30',
+      linkColor: 'text-[#A78BFA] hover:text-[#C4B5FD]',
+      badge: 'Live Theme'
+    },
     {
       id: 'ad-posts',
-      label: 'Banners & Promotions',
+      title: 'Banners & Promotions',
+      description: 'Homepage slideshow banners, marketing flyers, discount badges & AI copywriter.',
       icon: ImageIcon,
-      count: banners.length,
-      badgeColor: 'text-amber-400'
+      bannerBg: 'bg-[#3B82F6]/12',
+      iconBox: 'bg-[#3B82F6]/20 text-[#60A5FA] border border-[#3B82F6]/30',
+      linkColor: 'text-[#60A5FA] hover:text-[#93C5FD]',
+      badge: `${banners.length} Banners`
     },
     {
       id: 'services',
-      label: 'Our Services',
+      title: 'Our Services',
+      description: 'Configure public service cards, categories, pricing highlights & store visibility.',
       icon: Sparkles,
-      count: servicesList.length,
-      badgeColor: 'text-sky-400'
+      bannerBg: 'bg-[#06B6D4]/12',
+      iconBox: 'bg-[#06B6D4]/20 text-[#22D3EE] border border-[#06B6D4]/30',
+      linkColor: 'text-[#22D3EE] hover:text-[#67E8F9]',
+      badge: `${servicesList.length} Categories`
     },
     {
       id: 'our-works',
-      label: 'Our Works Showcase',
+      title: 'Our Works Showcase',
+      description: 'Portfolio showcase items, client project highlights & featured creative gallery.',
       icon: Layers,
-      count: worksList.length,
-      badgeColor: 'text-indigo-400'
+      bannerBg: 'bg-[#10B981]/12',
+      iconBox: 'bg-[#10B981]/20 text-[#34D399] border border-[#10B981]/30',
+      linkColor: 'text-[#34D399] hover:text-[#6EE7B7]',
+      badge: `${worksList.length} Works`
     },
     {
       id: 'software-projects',
-      label: 'DESH App Store',
+      title: 'DESH App Store',
+      description: 'Manage hosted apps, web tools, release links & featured store listings.',
       icon: Store,
-      count: projectsCount,
-      badgeColor: 'text-sky-400'
+      bannerBg: 'bg-[#F59E0B]/12',
+      iconBox: 'bg-[#F59E0B]/20 text-[#FBBF24] border border-[#F59E0B]/30',
+      linkColor: 'text-[#FBBF24] hover:text-[#FCD34D]',
+      badge: `${projectsCount} Apps`
     },
     {
       id: 'storage',
-      label: 'Cloud Storage & Diagnostics',
+      title: 'Cloud Storage & Diagnostics',
+      description: 'Test Supabase latency, check Workers AI gateway & clear PWA browser cache.',
       icon: Database,
-      badgeColor: 'text-emerald-400'
+      bannerBg: 'bg-[#F43F5E]/12',
+      iconBox: 'bg-[#F43F5E]/20 text-[#FB7185] border border-[#F43F5E]/30',
+      linkColor: 'text-[#FB7185] hover:text-[#FDA4AF]',
+      badge: pingLatency !== null ? `${pingLatency}ms` : 'System'
     }
   ];
 
+  const activeSectionMeta = settingsHubCards.find((c) => c.id === activeTab);
+
   return (
-    <div className="w-full h-full flex flex-col space-y-2 overflow-hidden text-slate-100">
-      
-      {/* Top Header Control Strip */}
-      <div className="relative z-20 bg-slate-900/60 backdrop-blur-md border border-slate-800/80 rounded-2xl p-2 sm:p-2.5 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-2.5 shrink-0">
-        
-        {/* Segmented Settings Tabs */}
-        <div className="flex items-center gap-1 bg-[#090d16] p-0.5 rounded-xl border border-slate-800/90 overflow-x-auto w-full sm:w-auto">
-          {navTabs.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                  isActive
-                    ? 'bg-sky-500 text-slate-950 font-black shadow-sm'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
-                }`}
-              >
-                <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-slate-950' : tab.badgeColor}`} />
-                <span>{tab.label}</span>
-                {tab.count !== undefined && (
-                  <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded font-black ${
-                    isActive ? 'bg-slate-950/30 text-slate-950' : 'bg-slate-800 text-slate-400'
-                  }`}>
-                    {tab.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+    <div className="w-full h-full flex flex-col space-y-4 overflow-hidden bg-[#0B0F17] text-[#F8FAFC]">
+      {/* Page Header & Contextual Actions */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1E293B] pb-3 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          {activeTab !== 'hub' && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('hub')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#141B2A] hover:bg-[#1A2234] border border-[#1F2A3F] text-xs font-medium text-[#CBD5E1] hover:text-white transition-colors cursor-pointer shrink-0"
+              title="Back to All Settings"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Settings</span>
+            </button>
+          )}
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#F8FAFC] tracking-tight truncate">
+              {activeTab === 'hub' ? 'Settings' : (activeSectionMeta?.title || 'Settings')}
+            </h1>
+            <p className="text-xs text-[#94A3B8] mt-0.5 truncate">
+              {activeTab === 'hub'
+                ? 'Configure appearance, homepage banners, public services, portfolio works, app store listings, and diagnostics'
+                : activeSectionMeta?.description}
+            </p>
+          </div>
         </div>
 
-        {/* Right: Actions */}
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
           {activeTab === 'ad-posts' && (
             <button
+              type="button"
               onClick={handleSaveBanners}
               disabled={savingBanners}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl font-black text-xs bg-gradient-to-r from-sky-500 to-teal-500 hover:from-sky-400 hover:to-teal-400 text-slate-950 transition-all shadow-md shadow-sky-500/20 disabled:opacity-50 cursor-pointer"
+              className={PRIMARY_BTN_CLASS}
             >
               <Save className="w-3.5 h-3.5" />
               <span>{savingBanners ? 'Saving...' : 'Save Changes'}</span>
@@ -981,86 +1049,145 @@ export default function Settings({ isAdmin }) {
           )}
 
           {activeTab === 'services' && (
-            <div className="flex items-center gap-2">
+            <>
               <button
                 type="button"
                 onClick={handleResetDefaultServices}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-all cursor-pointer shadow-sm"
+                className={SECONDARY_BTN_CLASS}
                 title="Restore original 12 services"
               >
-                <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
+                <RotateCcw className="w-3.5 h-3.5 text-[#94A3B8]" />
                 <span className="hidden sm:inline">Reset Defaults</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleSaveServices(servicesList)}
                 disabled={savingServices}
-                className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl font-black text-xs bg-gradient-to-r from-sky-500 to-teal-500 hover:from-sky-400 hover:to-teal-400 text-slate-950 transition-all shadow-md shadow-sky-500/20 disabled:opacity-50 cursor-pointer"
+                className={PRIMARY_BTN_CLASS}
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>{savingServices ? 'Saving...' : 'Save Services'}</span>
               </button>
-            </div>
+            </>
           )}
 
           {activeTab === 'our-works' && (
-            <div className="flex items-center gap-2">
+            <>
               <button
                 type="button"
                 onClick={handleResetDefaultWorks}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-all cursor-pointer shadow-sm"
+                className={SECONDARY_BTN_CLASS}
                 title="Restore default sample works"
               >
-                <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
+                <RotateCcw className="w-3.5 h-3.5 text-[#94A3B8]" />
                 <span className="hidden sm:inline">Reset Defaults</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleSaveWorks(worksList)}
                 disabled={savingWorks}
-                className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl font-black text-xs bg-gradient-to-r from-sky-500 to-teal-500 hover:from-sky-400 hover:to-teal-400 text-slate-950 transition-all shadow-md shadow-sky-500/20 disabled:opacity-50 cursor-pointer"
+                className={PRIMARY_BTN_CLASS}
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>{savingWorks ? 'Saving...' : 'Save Works'}</span>
               </button>
-            </div>
+            </>
           )}
 
           {activeTab === 'storage' && (
             <button
+              type="button"
               onClick={handleRunDiagnostic}
               disabled={testingPing}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-bold text-xs bg-slate-800 hover:bg-slate-700 text-sky-400 border border-slate-700 transition-all cursor-pointer shadow-sm disabled:opacity-50"
+              className={SECONDARY_BTN_CLASS}
             >
-              <Activity className="w-3.5 h-3.5" />
+              <Activity className="w-3.5 h-3.5 text-[#60A5FA]" />
               <span>{testingPing ? 'Testing...' : 'Test DB Ping'}</span>
             </button>
           )}
         </div>
-
       </div>
 
-      {/* Main Settings Content Area */}
-      <div className="flex-1 bg-slate-900/60 backdrop-blur-md border border-slate-800/80 rounded-2xl p-4 sm:p-6 shadow-xl overflow-y-auto custom-scrollbar space-y-6">
-        
+      {/* Seamless Main Content Scroll Area */}
+      <div className="flex-1 overflow-y-auto custom-scrollbar pr-0.5 space-y-5 pb-6">
+        {/* ======================================================== */}
+        {/* SETTINGS HUB GRID (4-Column Pastel Banner Cards Layout)  */}
+        {/* ======================================================== */}
+        {activeTab === 'hub' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 pt-1 animate-in fade-in duration-150">
+            {settingsHubCards.map((card) => {
+              const Icon = card.icon;
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  onClick={() => setActiveTab(card.id)}
+                  className="group bg-[#141B2A] border border-[#1F2A3F] hover:border-[#2A354D] rounded-2xl p-1.5 flex flex-col text-left transition-all duration-150 hover:bg-[#171F30] cursor-pointer overflow-hidden"
+                >
+                  {/* Soft Tinted Top Icon Banner Strip */}
+                  <div className={`relative w-full h-28 rounded-xl ${card.bannerBg} flex items-center justify-center overflow-hidden`}>
+                    {card.badge && (
+                      <span className="absolute top-2.5 right-2.5 text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-[#0B0F17]/55 text-[#CBD5E1] border border-white/10">
+                        {card.badge}
+                      </span>
+                    )}
+                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-transform duration-200 group-hover:scale-105 ${card.iconBox}`}>
+                      <Icon className="w-5 h-5" />
+                    </div>
+                  </div>
+
+                  {/* Card Details & Open CTA */}
+                  <div className="p-4 flex-1 w-full flex flex-col justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#F8FAFC] tracking-tight">
+                        {card.title}
+                      </h3>
+                      <p className="text-xs text-[#94A3B8] mt-1 leading-relaxed line-clamp-2">
+                        {card.description}
+                      </p>
+                    </div>
+
+                    <div className={`inline-flex items-center gap-1.5 text-xs font-semibold ${card.linkColor}`}>
+                      <span>Open</span>
+                      <ArrowRight className="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-1" />
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 0: APPEARANCE & THEME SETTINGS                       */}
+        {/* ======================================================== */}
+        {activeTab === 'appearance' && (
+          <SettingsAppearanceTab
+            appearance={appearance}
+            onChangeAppearance={handleChangeAppearance}
+            onSaveAppearance={handleSaveAppearance}
+            onResetAppearance={handleResetAppearance}
+            savingAppearance={savingAppearance}
+          />
+        )}
+
         {/* ======================================================== */}
         {/* TAB 1: AD POST SETTINGS (Promotional Wallpapers/Posters)  */}
         {/* ======================================================== */}
         {activeTab === 'ad-posts' && (
-          <div className="space-y-6 animate-in fade-in duration-200">
-            
+          <div className="space-y-5 animate-in fade-in duration-150">
             {/* Add New Flyer Card (Collapsible) */}
             {!isNewBannerOpen ? (
-              <div className="bg-[#071326] border border-amber-500/30 hover:border-amber-500/50 rounded-2xl p-4 sm:p-5 shadow-xl flex items-center justify-between gap-4 transition-all">
+              <div className={`${CARD_CLASS} p-4 sm:p-5 flex items-center justify-between gap-4`}>
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
-                    <Sparkles className="w-5 h-5 text-amber-400" />
+                  <div className="w-10 h-10 rounded-lg bg-[#1A2234] border border-[#2A354D] flex items-center justify-center text-[#60A5FA] shrink-0">
+                    <Sparkles className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-200 truncate flex items-center gap-2">
-                      <span>Add New Promotional Web Banner / Flyer</span>
+                    <h3 className="text-sm font-semibold text-[#F8FAFC] truncate">
+                      Add New Promotional Web Banner / Flyer
                     </h3>
-                    <p className="text-[11px] text-slate-400 hidden sm:block truncate">
+                    <p className="text-xs text-[#94A3B8] hidden sm:block truncate mt-0.5">
                       Create homepage slideshow banners, marketing flyers, and discount announcements
                     </p>
                   </div>
@@ -1069,225 +1196,217 @@ export default function Settings({ isAdmin }) {
                 <button
                   type="button"
                   onClick={() => setIsNewBannerOpen(true)}
-                  className="flex items-center gap-2 px-4 py-2 rounded-xl font-black text-xs bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 transition-all shadow-md shadow-amber-500/20 cursor-pointer shrink-0"
+                  className={`${PRIMARY_BTN_CLASS} shrink-0`}
                 >
-                  <Plus className="w-4 h-4 text-slate-950 stroke-[3]" />
-                  <span>+ New Banner</span>
+                  <Plus className="w-4 h-4" />
+                  <span>New Banner</span>
                 </button>
               </div>
             ) : (
-              <div className="bg-[#071326] border border-amber-500/30 rounded-2xl p-5 sm:p-6 shadow-xl space-y-5 animate-in fade-in duration-200">
-                <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-amber-400" />
-                    <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-200">
+              <div className={`${CARD_CLASS} p-5 sm:p-6 space-y-5 animate-in fade-in duration-150`}>
+                <div className="flex items-center justify-between border-b border-[#1E293B] pb-3.5">
+                  <div className="flex items-center gap-2.5">
+                    <Sparkles className="w-4 h-4 text-[#60A5FA]" />
+                    <h3 className="text-sm font-bold text-[#F8FAFC]">
                       Add New Promotional Web Banner / Flyer
                     </h3>
                   </div>
                   <button
                     type="button"
                     onClick={() => setIsNewBannerOpen(false)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-colors cursor-pointer"
+                    className={`${SECONDARY_BTN_CLASS} py-1.5 px-3`}
                   >
                     <ChevronUp className="w-3.5 h-3.5" />
                     <span>Collapse</span>
                   </button>
                 </div>
 
-              {/* Input Controls */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                
-                {/* Left Column: Image Uploader */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                      Graphic Flyer Image *
-                    </label>
-                    <div className="flex items-center gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => setImageInputMode('file')}
-                        className={`px-2 py-0.5 rounded cursor-pointer transition-all ${
-                          imageInputMode === 'file'
-                            ? 'bg-amber-500/20 text-amber-300 font-bold'
-                            : 'text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        Upload File
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setImageInputMode('url')}
-                        className={`px-2 py-0.5 rounded cursor-pointer transition-all ${
-                          imageInputMode === 'url'
-                            ? 'bg-amber-500/20 text-amber-300 font-bold'
-                            : 'text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        Paste URL
-                      </button>
-                    </div>
-                  </div>
-
-                  {imageInputMode === 'file' ? (
-                    <div className="relative border-2 border-dashed border-slate-700 hover:border-amber-500/60 rounded-2xl p-6 text-center bg-slate-950/60 transition-colors group">
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleFileUpload}
-                        disabled={uploading}
-                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
-                      />
-                      <div className="flex flex-col items-center justify-center gap-2">
-                        <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center group-hover:scale-110 transition-transform">
-                          {uploading ? (
-                            <UploadCloud className="w-5 h-5 animate-bounce" />
-                          ) : (
-                            <UploadCloud className="w-5 h-5" />
-                          )}
-                        </div>
-                        <p className="text-xs font-bold text-slate-200">
-                          {uploading ? 'Uploading to Cloudflare R2...' : 'Click or drop flyer image here'}
-                        </p>
-                        <p className="text-[10px] text-slate-500 font-mono">
-                          Square 1:1 or 16:9 banner flyer (PNG, JPG, WebP)
-                        </p>
+                {/* Input Controls */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                  {/* Left Column: Image Uploader */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-semibold uppercase tracking-wider text-[#CBD5E1]">
+                        Graphic Flyer Image *
+                      </label>
+                      <div className="flex items-center gap-1 bg-[#0F1521] p-0.5 rounded-lg border border-[#1E293B] text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setImageInputMode('file')}
+                          className={`px-2.5 py-0.5 rounded-md border cursor-pointer transition-colors ${
+                            imageInputMode === 'file'
+                              ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#60A5FA] font-semibold'
+                              : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
+                          }`}
+                        >
+                          Upload File
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setImageInputMode('url')}
+                          className={`px-2.5 py-0.5 rounded-md border cursor-pointer transition-colors ${
+                            imageInputMode === 'url'
+                              ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#60A5FA] font-semibold'
+                              : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
+                          }`}
+                        >
+                          Paste URL
+                        </button>
                       </div>
                     </div>
-                  ) : (
-                    <div>
+
+                    {imageInputMode === 'file' ? (
+                      <div className="relative border border-dashed border-[#2A354D] hover:border-[#3B82F6] rounded-[12px] p-6 text-center bg-[#0F1521] transition-colors">
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleFileUpload}
+                          disabled={uploading}
+                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
+                        />
+                        <div className="flex flex-col items-center justify-center gap-2">
+                          <div className="w-10 h-10 rounded-lg bg-[#1A2234] border border-[#2A354D] text-[#60A5FA] flex items-center justify-center">
+                            <UploadCloud className={`w-5 h-5 ${uploading ? 'animate-bounce' : ''}`} />
+                          </div>
+                          <p className="text-xs font-semibold text-[#F8FAFC]">
+                            {uploading ? 'Uploading to Cloudflare R2...' : 'Click or drop flyer image here'}
+                          </p>
+                          <p className="text-[11px] text-[#64748B] font-mono">
+                            Square 1:1 or 16:9 banner flyer (PNG, JPG, WebP)
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
                       <input
                         type="url"
                         placeholder="https://pub-xxxx.r2.dev/banner-1.jpg or any image URL"
                         value={newBanner.imageUrl}
                         onChange={(e) => setNewBanner({ ...newBanner, imageUrl: e.target.value })}
-                        className="w-full bg-slate-950 text-slate-100 text-xs px-3 py-2 rounded-xl border border-slate-700 focus:border-amber-500 outline-none font-mono"
+                        className={`${INPUT_CLASS} font-mono`}
                       />
-                    </div>
-                  )}
+                    )}
 
-                  {/* Thumbnail Preview */}
-                  {newBanner.imageUrl && (
-                    <div className="p-2 bg-slate-950 rounded-xl border border-slate-800 flex items-center gap-3">
-                      <img
-                        src={newBanner.imageUrl}
-                        alt="Preview"
-                        className="w-14 h-14 object-cover rounded-lg border border-slate-700 shrink-0"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <span className="text-[10px] font-bold text-emerald-400 block flex items-center gap-1">
-                          <Check className="w-3 h-3" /> Image Ready
-                        </span>
-                        <p className="text-[10px] text-slate-400 truncate font-mono">{newBanner.imageUrl}</p>
+                    {/* Thumbnail Preview */}
+                    {newBanner.imageUrl && (
+                      <div className={`${SUBCARD_CLASS} p-2.5 flex items-center gap-3`}>
+                        <img
+                          src={newBanner.imageUrl}
+                          alt="Preview"
+                          className="w-14 h-14 object-cover rounded-lg border border-[#1F2A3F] shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <span className="text-[11px] font-semibold text-emerald-400 flex items-center gap-1">
+                            <Check className="w-3 h-3" /> Image Ready
+                          </span>
+                          <p className="text-[11px] text-[#94A3B8] truncate font-mono mt-0.5">{newBanner.imageUrl}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setNewBanner({ ...newBanner, imageUrl: '' })}
+                          className="p-1.5 rounded-lg text-[#94A3B8] hover:text-rose-400 hover:bg-[#1A2234] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setNewBanner({ ...newBanner, imageUrl: '' })}
-                        className="p-1 rounded text-slate-500 hover:text-rose-400"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Right Column: Titles & Links */}
-                <div className="space-y-3">
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Banner Headline Title
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenAiModal('new')}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-gradient-to-r from-sky-500/20 via-cyan-500/20 to-teal-500/20 hover:from-sky-500/30 hover:to-teal-500/30 text-sky-300 border border-sky-500/40 text-[10px] font-black cursor-pointer transition-all shadow-sm group"
-                      >
-                        <Sparkles className="w-3 h-3 text-sky-400 group-hover:rotate-12 transition-transform" />
-                        <span>✨ Generate with AI</span>
-                      </button>
-                    </div>
-                    <input
-                      type="text"
-                      placeholder="e.g. Special Discount on Laptop Repairs & SSDs!"
-                      value={newBanner.title}
-                      onChange={(e) => setNewBanner({ ...newBanner, title: e.target.value })}
-                      className="w-full bg-slate-950 text-slate-100 text-xs px-3 py-2 rounded-xl border border-slate-700 focus:border-amber-500 outline-none"
-                    />
+                    )}
                   </div>
 
-                  <div>
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                      Subtext / Promotional Description
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Upgrade your PC today with genuine parts and get 1-year warranty."
-                      value={newBanner.subtitle}
-                      onChange={(e) => setNewBanner({ ...newBanner, subtitle: e.target.value })}
-                      className="w-full bg-slate-950 text-slate-100 text-xs px-3 py-2 rounded-xl border border-slate-700 focus:border-amber-500 outline-none"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5">
+                  {/* Right Column: Titles & Links */}
+                  <div className="space-y-3">
                     <div>
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                        Promotional Badge Tag
-                      </label>
-                      <select
-                        value={newBanner.badge}
-                        onChange={(e) => setNewBanner({ ...newBanner, badge: e.target.value })}
-                        className="w-full bg-slate-950 text-slate-200 text-xs px-3 py-2 rounded-xl border border-slate-700 focus:border-amber-500 outline-none cursor-pointer"
-                      >
-                        <option value="PROMOTION">PROMOTION</option>
-                        <option value="FEATURED">FEATURED</option>
-                        <option value="NEW SERVICE">NEW SERVICE</option>
-                        <option value="SPECIAL OFFER">SPECIAL OFFER</option>
-                        <option value="EDUCATIONAL">EDUCATIONAL</option>
-                      </select>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+                          Banner Headline Title
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenAiModal('new')}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#3B82F6]/15 hover:bg-[#3B82F6]/25 text-[#60A5FA] border border-[#3B82F6]/40 text-[11px] font-semibold cursor-pointer transition-colors"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          <span>Generate with AI</span>
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="e.g. Special Discount on Laptop Repairs & SSDs!"
+                        value={newBanner.title}
+                        onChange={(e) => setNewBanner({ ...newBanner, title: e.target.value })}
+                        className={INPUT_CLASS}
+                      />
                     </div>
 
                     <div>
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                        Button Action Link
+                      <label className={LABEL_CLASS}>
+                        Subtext / Promotional Description
                       </label>
                       <input
                         type="text"
-                        placeholder="e.g. #services or https://..."
-                        value={newBanner.linkUrl}
-                        onChange={(e) => setNewBanner({ ...newBanner, linkUrl: e.target.value })}
-                        className="w-full bg-slate-950 text-slate-100 text-xs px-3 py-2 rounded-xl border border-slate-700 focus:border-amber-500 outline-none font-mono"
+                        placeholder="e.g. Upgrade your PC today with genuine parts and get 1-year warranty."
+                        value={newBanner.subtitle}
+                        onChange={(e) => setNewBanner({ ...newBanner, subtitle: e.target.value })}
+                        className={INPUT_CLASS}
                       />
                     </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className={LABEL_CLASS}>
+                          Promotional Badge Tag
+                        </label>
+                        <select
+                          value={newBanner.badge}
+                          onChange={(e) => setNewBanner({ ...newBanner, badge: e.target.value })}
+                          className={`${INPUT_CLASS} cursor-pointer`}
+                        >
+                          <option value="PROMOTION">PROMOTION</option>
+                          <option value="FEATURED">FEATURED</option>
+                          <option value="NEW SERVICE">NEW SERVICE</option>
+                          <option value="SPECIAL OFFER">SPECIAL OFFER</option>
+                          <option value="EDUCATIONAL">EDUCATIONAL</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className={LABEL_CLASS}>
+                          Button Action Link
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. #services or https://..."
+                          value={newBanner.linkUrl}
+                          onChange={(e) => setNewBanner({ ...newBanner, linkUrl: e.target.value })}
+                          className={`${INPUT_CLASS} font-mono`}
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleAddBanner}
+                      className={`${PRIMARY_BTN_CLASS} w-full py-2.5`}
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add to Active Banners</span>
+                    </button>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={handleAddBanner}
-                    className="w-full py-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-amber-500/20"
-                  >
-                    <Plus className="w-3.5 h-3.5 stroke-[3]" />
-                    <span>Add to Active Banners</span>
-                  </button>
                 </div>
-
               </div>
-            </div>
             )}
 
             {/* Current Active Banners List */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                <span className="text-xs font-black uppercase tracking-wider text-slate-300">
+            <div className={`${CARD_CLASS} p-4 sm:p-5 space-y-4`}>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#1E293B] pb-3">
+                <span className="text-sm font-bold text-[#F8FAFC]">
                   Published Wallpapers & Banners ({banners.length})
                 </span>
-                <span className="text-[10px] text-slate-500">
+                <span className="text-xs text-[#94A3B8]">
                   Play order 1, 2, 3.. controls carousel playback. Changes save automatically.
                 </span>
               </div>
 
               {banners.length === 0 ? (
-                <div className="py-12 text-center text-slate-500 text-xs italic bg-slate-950/40 rounded-2xl border border-dashed border-slate-800">
+                <div className="py-12 text-center text-[#64748B] text-xs bg-[#0F1521] rounded-[12px] border border-dashed border-[#2A354D]">
                   No promotional banners configured. Add a new banner above.
                 </div>
               ) : (
@@ -1295,56 +1414,58 @@ export default function Settings({ isAdmin }) {
                   {banners.map((item, index) => (
                     <div
                       key={item.id || index}
-                      className={`p-4 rounded-2xl border transition-all flex flex-col justify-between space-y-3 ${
+                      className={`p-4 rounded-[12px] border transition-colors flex flex-col justify-between space-y-3 bg-[#0F1521] ${
                         item.active
-                          ? 'bg-[#071326] border-slate-800 hover:border-sky-500/40'
-                          : 'bg-slate-950/60 border-slate-900 opacity-60'
+                          ? 'border-[#1E293B] hover:border-[#2A354D]'
+                          : 'border-[#1E293B]/60 opacity-60'
                       }`}
                     >
                       <div className="flex gap-3">
                         <img
                           src={item.imageUrl}
                           alt={item.title}
-                          className="w-20 h-20 object-cover rounded-xl border border-slate-700 shrink-0 shadow-md"
+                          className="w-20 h-20 object-cover rounded-lg border border-[#1F2A3F] shrink-0"
                         />
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center justify-between gap-1.5 flex-wrap">
                             <div className="flex items-center gap-1.5">
-                              <span className="text-[10px] font-black font-mono px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/40 flex items-center gap-1">
-                                <Hash className="w-3 h-3 text-sky-400" />
+                              <span className="text-[10px] font-semibold font-mono px-2 py-0.5 rounded bg-[#3B82F6]/15 text-[#60A5FA] border border-[#3B82F6]/40 flex items-center gap-1">
+                                <Hash className="w-3 h-3" />
                                 #{index + 1}
                               </span>
-                              <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                              <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
                                 {item.badge || 'PROMOTION'}
                               </span>
                             </div>
-                            <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 border ${
-                              item.active 
-                                ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30' 
-                                : 'text-slate-400 bg-slate-900 border-slate-800'
-                            }`}>
-                              <span className={`w-1.5 h-1.5 rounded-full ${item.active ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
+                            <span
+                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1.5 border ${
+                                item.active
+                                  ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
+                                  : 'text-[#94A3B8] bg-[#141B2A] border-[#1F2A3F]'
+                              }`}
+                            >
+                              <span className={`w-1.5 h-1.5 rounded-full ${item.active ? 'bg-emerald-400' : 'bg-[#64748B]'}`} />
                               {item.active ? 'Visible' : 'Hidden'}
                             </span>
                           </div>
-                          <h4 className="text-xs font-bold text-slate-100 truncate">{item.title || 'Untitled Banner'}</h4>
-                          <p className="text-[11px] text-slate-400 line-clamp-2 leading-relaxed">{item.subtitle}</p>
+                          <h4 className="text-xs font-bold text-[#F8FAFC] truncate">{item.title || 'Untitled Banner'}</h4>
+                          <p className="text-xs text-[#94A3B8] line-clamp-2 leading-relaxed">{item.subtitle}</p>
                         </div>
                       </div>
 
                       {/* Card Footer Controls */}
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs gap-2 flex-wrap">
-                        {/* 1, 2, 3.. Play Order Selector */}
+                      <div className="flex items-center justify-between pt-2.5 border-t border-[#1E293B] text-xs gap-2 flex-wrap">
+                        {/* Play Order Selector */}
                         <div className="flex items-center gap-1.5">
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Order:</span>
+                          <span className="text-[11px] font-medium text-[#94A3B8]">Order:</span>
                           <select
                             value={index + 1}
                             onChange={(e) => handleReorderBanner(index, Number(e.target.value) - 1)}
-                            className="bg-slate-950 border border-slate-700 hover:border-sky-500 rounded-lg px-2 py-1 text-xs text-sky-300 font-black font-mono focus:outline-none cursor-pointer"
+                            className="bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] rounded-lg px-2 py-1 text-xs text-[#60A5FA] font-semibold font-mono outline-none cursor-pointer"
                             title="Change play sequence order (1, 2, 3...)"
                           >
                             {banners.map((_, i) => (
-                              <option key={i} value={i + 1} className="bg-slate-900 text-slate-200">
+                              <option key={i} value={i + 1} className="bg-[#141B2A] text-[#F8FAFC]">
                                 #{i + 1} {i === 0 ? '(First)' : ''}
                               </option>
                             ))}
@@ -1353,7 +1474,7 @@ export default function Settings({ isAdmin }) {
                             type="button"
                             onClick={() => handleMoveBanner(index, 'up')}
                             disabled={index === 0}
-                            className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                            className="p-1.5 rounded-lg bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[#CBD5E1] disabled:opacity-30 cursor-pointer"
                             title="Move Up"
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
@@ -1362,7 +1483,7 @@ export default function Settings({ isAdmin }) {
                             type="button"
                             onClick={() => handleMoveBanner(index, 'down')}
                             disabled={index === banners.length - 1}
-                            className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                            className="p-1.5 rounded-lg bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[#CBD5E1] disabled:opacity-30 cursor-pointer"
                             title="Move Down"
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
@@ -1374,7 +1495,7 @@ export default function Settings({ isAdmin }) {
                           <button
                             type="button"
                             onClick={() => setEditingBanner({ ...item, originalIndex: index, order: index + 1 })}
-                            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-sky-500/20 text-slate-300 hover:text-sky-300 border border-slate-700 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                            className="px-2.5 py-1.5 rounded-lg bg-[#1A2234] hover:bg-[#232D44] text-[#CBD5E1] hover:text-[#F8FAFC] border border-[#2A354D] text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer"
                             title="Edit Banner Information"
                           >
                             <Edit className="w-3.5 h-3.5" />
@@ -1384,28 +1505,27 @@ export default function Settings({ isAdmin }) {
                           <button
                             type="button"
                             onClick={() => handleToggleBannerActive(index)}
-                            className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors border ${
+                            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer transition-colors border ${
                               item.active
-                                ? 'bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20 border-emerald-500/30'
-                                : 'bg-slate-800 text-slate-400 hover:text-slate-200 border-slate-700'
+                                ? 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border-emerald-500/30'
+                                : 'bg-[#1A2234] text-[#94A3B8] hover:text-[#F8FAFC] border-[#2A354D]'
                             }`}
                             title={item.active ? 'Hide from website' : 'Show on website'}
                           >
-                            {item.active ? <Eye className="w-3.5 h-3.5 text-emerald-400" /> : <EyeOff className="w-3.5 h-3.5" />}
+                            {item.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                             <span>{item.active ? 'Hide' : 'Show'}</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => handleRemoveBanner(index)}
-                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-slate-700 hover:border-rose-500/40 transition-colors cursor-pointer"
+                            className="p-1.5 rounded-lg bg-[#1A2234] hover:bg-rose-500/20 text-[#94A3B8] hover:text-rose-400 border border-[#2A354D] hover:border-rose-500/40 transition-colors cursor-pointer"
                             title="Delete Banner Permanently"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </div>
-
                     </div>
                   ))}
                 </div>
@@ -1443,7 +1563,6 @@ export default function Settings({ isAdmin }) {
               handleGenerateAiCopy={handleGenerateAiCopy}
               handleApplyAiCopy={handleApplyAiCopy}
             />
-
           </div>
         )}
 
@@ -1451,56 +1570,55 @@ export default function Settings({ isAdmin }) {
         {/* TAB 2: OUR SERVICES & CATEGORIES (Public Site Services)  */}
         {/* ======================================================== */}
         {activeTab === 'services' && (
-          <div className="space-y-6 animate-in fade-in duration-200">
-            
+          <div className="space-y-5 animate-in fade-in duration-150">
             {/* Add New Service Category Card (Collapsible) */}
             {!isNewServiceOpen ? (
-              <div className="bg-[#071326] border border-sky-500/30 hover:border-sky-500/50 rounded-2xl p-4 sm:p-5 shadow-xl flex items-center justify-between gap-4 transition-all">
+              <div className={`${CARD_CLASS} p-4 sm:p-5 flex items-center justify-between gap-4`}>
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-500/30 flex items-center justify-center text-sky-400 shrink-0">
-                    <Sparkles className="w-5 h-5 text-sky-400" />
+                  <div className="w-10 h-10 rounded-lg bg-[#1A2234] border border-[#2A354D] flex items-center justify-center text-[#60A5FA] shrink-0">
+                    <Sparkles className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-200 truncate flex items-center gap-2">
-                      <span>Add New Public Service Category</span>
+                    <h3 className="text-sm font-semibold text-[#F8FAFC] truncate">
+                      Add New Public Service Category
                     </h3>
-                    <p className="text-[11px] text-slate-400 hidden sm:block truncate">
+                    <p className="text-xs text-[#94A3B8] hidden sm:block truncate mt-0.5">
                       Add services showcase category with Sinhala translation, icons & interactive sub-services
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2.5 shrink-0">
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-sky-500/10 text-sky-300 border border-sky-500/30 hidden md:inline-block">
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#3B82F6]/15 text-[#60A5FA] border border-[#3B82F6]/40 hidden md:inline-block">
                     {servicesList.length} Active
                   </span>
                   <button
                     type="button"
                     onClick={() => setIsNewServiceOpen(true)}
-                    className="flex items-center gap-2 px-4 py-2 rounded-xl font-black text-xs bg-gradient-to-r from-sky-500 via-teal-500 to-emerald-400 hover:from-sky-400 hover:to-emerald-300 text-slate-950 transition-all shadow-md shadow-sky-500/20 cursor-pointer shrink-0"
+                    className={PRIMARY_BTN_CLASS}
                   >
-                    <Plus className="w-4 h-4 text-slate-950 stroke-[3]" />
-                    <span>+ New Category</span>
+                    <Plus className="w-4 h-4" />
+                    <span>New Category</span>
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="bg-[#071326] border border-sky-500/30 rounded-2xl p-5 sm:p-6 shadow-xl space-y-5 animate-in fade-in duration-200">
-                <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-sky-400" />
-                    <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-200">
+              <div className={`${CARD_CLASS} p-5 sm:p-6 space-y-5 animate-in fade-in duration-150`}>
+                <div className="flex items-center justify-between border-b border-[#1E293B] pb-3.5">
+                  <div className="flex items-center gap-2.5">
+                    <Sparkles className="w-4 h-4 text-[#60A5FA]" />
+                    <h3 className="text-sm font-bold text-[#F8FAFC]">
                       Add New Public Service Category
                     </h3>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-sky-500/10 text-sky-300 border border-sky-500/30 hidden sm:inline-block">
+                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#3B82F6]/15 text-[#60A5FA] border border-[#3B82F6]/40 hidden sm:inline-block">
                       {servicesList.length} Active Categories
                     </span>
                     <button
                       type="button"
                       onClick={() => setIsNewServiceOpen(false)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-colors cursor-pointer"
+                      className={`${SECONDARY_BTN_CLASS} py-1.5 px-3`}
                     >
                       <ChevronUp className="w-3.5 h-3.5" />
                       <span>Collapse</span>
@@ -1508,319 +1626,318 @@ export default function Settings({ isAdmin }) {
                   </div>
                 </div>
 
-              <form onSubmit={handleAddServiceCategory} className="space-y-5">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                  
-                  {/* Left Column: Titles & Image */}
-                  <div className="space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                          Category Title (English) *
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="e.g. PC & Laptop Repair"
-                          value={newService.title}
-                          onChange={(e) => setNewService({ ...newService, title: e.target.value })}
-                          className="w-full bg-slate-950 text-slate-100 text-xs px-3 py-2 rounded-xl border border-slate-700 focus:border-sky-500 outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                          Category Title (Sinhala) *
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="e.g. Sinhala title"
-                          value={newService.sinhala}
-                          onChange={(e) => setNewService({ ...newService, sinhala: e.target.value })}
-                          className="w-full bg-slate-950 text-slate-100 text-xs px-3 py-2 rounded-xl border border-slate-700 focus:border-sky-500 outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Image Selector */}
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          Category Graphic Visual *
-                        </label>
-                        <div className="flex items-center gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[11px]">
-                          <button
-                            type="button"
-                            onClick={() => setServiceImageMode('ai')}
-                            className={`px-2 py-0.5 rounded cursor-pointer transition-all ${
-                              serviceImageMode === 'ai'
-                                ? 'bg-gradient-to-r from-purple-500/20 to-sky-500/20 text-sky-300 font-bold border border-sky-500/30'
-                                : 'text-slate-400 hover:text-slate-200'
-                            }`}
-                          >
-                            🎨 Cloudflare AI
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setServiceImageMode('file')}
-                            className={`px-2 py-0.5 rounded cursor-pointer transition-all ${
-                              serviceImageMode === 'file'
-                                ? 'bg-sky-500/20 text-sky-300 font-bold'
-                                : 'text-slate-400 hover:text-slate-200'
-                            }`}
-                          >
-                            Upload File
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setServiceImageMode('url')}
-                            className={`px-2 py-0.5 rounded cursor-pointer transition-all ${
-                              serviceImageMode === 'url'
-                                ? 'bg-sky-500/20 text-sky-300 font-bold'
-                                : 'text-slate-400 hover:text-slate-200'
-                            }`}
-                          >
-                            Paste URL
-                          </button>
+                <form onSubmit={handleAddServiceCategory} className="space-y-5">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    {/* Left Column: Titles & Image */}
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className={LABEL_CLASS}>
+                            Category Title (English) *
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. PC & Laptop Repair"
+                            value={newService.title}
+                            onChange={(e) => setNewService({ ...newService, title: e.target.value })}
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>
+                            Category Title (Sinhala) *
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. Sinhala title"
+                            value={newService.sinhala}
+                            onChange={(e) => setNewService({ ...newService, sinhala: e.target.value })}
+                            className={INPUT_CLASS}
+                          />
                         </div>
                       </div>
 
-                      {serviceImageMode === 'ai' && (
-                        <div className="p-3.5 rounded-xl bg-slate-950/80 border border-purple-500/30 space-y-2.5">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold text-purple-300 flex items-center gap-1.5">
-                              <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-                              Generate 3D Isometric Tech Graphic (FLUX.1 Schnell)
-                            </span>
-                            <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-300 border border-purple-500/20">
-                              Free Tier
-                            </span>
-                          </div>
-                          <div className="flex gap-2">
-                            <input
-                              type="text"
-                              placeholder={newService.title ? `3D isometric render of ${newService.title}...` : "e.g. Modern computer repair workshop with blue neon lighting..."}
-                              value={serviceAiPrompt}
-                              onChange={(e) => setServiceAiPrompt(e.target.value)}
-                              className="flex-1 bg-slate-900 text-slate-100 text-xs px-3 py-1.5 rounded-xl border border-slate-700 focus:border-purple-500 outline-none"
-                            />
+                      {/* Image Selector */}
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+                            Category Graphic Visual *
+                          </label>
+                          <div className="flex items-center gap-1 bg-[#0F1521] p-0.5 rounded-lg border border-[#1E293B] text-[11px]">
                             <button
                               type="button"
-                              onClick={() => handleGenerateServiceAiImage('new')}
-                              disabled={aiGeneratingServiceImage || (!serviceAiPrompt.trim() && !newService.title.trim())}
-                              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs transition-all shadow-md shadow-purple-500/20 disabled:opacity-50 cursor-pointer flex items-center gap-1.5 shrink-0"
+                              onClick={() => setServiceImageMode('ai')}
+                              className={`px-2 py-0.5 rounded-md border cursor-pointer transition-colors ${
+                                serviceImageMode === 'ai'
+                                  ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#60A5FA] font-semibold'
+                                  : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
+                              }`}
                             >
-                              {aiGeneratingServiceImage ? (
-                                <>
-                                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                  <span>Generating...</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Palette className="w-3.5 h-3.5" />
-                                  <span>Generate Image</span>
-                                </>
-                              )}
+                              Cloudflare AI
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setServiceImageMode('file')}
+                              className={`px-2 py-0.5 rounded-md border cursor-pointer transition-colors ${
+                                serviceImageMode === 'file'
+                                  ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#60A5FA] font-semibold'
+                                  : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
+                              }`}
+                            >
+                              Upload File
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setServiceImageMode('url')}
+                              className={`px-2 py-0.5 rounded-md border cursor-pointer transition-colors ${
+                                serviceImageMode === 'url'
+                                  ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#60A5FA] font-semibold'
+                                  : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
+                              }`}
+                            >
+                              Paste URL
                             </button>
                           </div>
                         </div>
-                      )}
 
-                      {serviceImageMode === 'file' && (
-                        <div className="relative border-2 border-dashed border-slate-700 hover:border-sky-500/60 rounded-2xl p-5 text-center bg-slate-950/60 transition-colors group">
-                          <input
-                            type="file"
-                            accept="image/*"
-                            disabled={serviceUploading}
-                            onChange={async (e) => {
-                              const f = e.target.files?.[0];
-                              if (!f) return;
-                              setServiceUploading(true);
-                              try {
-                                const res = await uploadToCloudflare(f);
-                                setNewService(prev => ({ ...prev, image: res.url }));
-                                notify.success('Service graphic uploaded to Cloudflare R2!');
-                              } catch (err) {
-                                notify.error(err.message || 'Failed to upload');
-                              } finally {
-                                setServiceUploading(false);
-                              }
-                            }}
-                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
-                          />
-                          <div className="flex flex-col items-center justify-center gap-1.5">
-                            <UploadCloud className={`w-5 h-5 text-sky-400 ${serviceUploading ? 'animate-bounce' : ''}`} />
-                            <p className="text-xs font-bold text-slate-200">
-                              {serviceUploading ? 'Uploading to Cloudflare R2...' : 'Click or drop service visual here'}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-
-                      {serviceImageMode === 'url' && (
-                        <input
-                          type="url"
-                          placeholder="https://pub-xxxx.r2.dev/service-1.jpg or any image URL"
-                          value={newService.image}
-                          onChange={(e) => setNewService({ ...newService, image: e.target.value })}
-                          className="w-full bg-slate-950 text-slate-100 text-xs px-3 py-2 rounded-xl border border-slate-700 focus:border-sky-500 outline-none font-mono"
-                        />
-                      )}
-
-                      {/* Image Preview Thumbnail */}
-                      {newService.image && (
-                        <div className="p-2 bg-slate-950 rounded-xl border border-slate-800 flex items-center gap-3">
-                          <img
-                            src={newService.image}
-                            alt="Category Visual"
-                            className="w-14 h-14 object-cover rounded-lg border border-slate-700 shrink-0"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
-                              <Check className="w-3 h-3" /> Image Selected
-                            </span>
-                            <p className="text-[10px] text-slate-400 truncate font-mono">{newService.image}</p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setNewService({ ...newService, image: '' })}
-                            className="p-1 rounded text-slate-500 hover:text-rose-400 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Right Column: Description & Sub-services */}
-                  <div className="space-y-3">
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          Overview Description
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => handleGenerateServiceDescription('new', 'sinhala')}
-                          disabled={aiGeneratingServiceDesc || (!newService.title.trim() && !newService.sinhala.trim())}
-                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-gradient-to-r from-sky-500/20 via-cyan-500/20 to-teal-500/20 hover:from-sky-500/30 hover:to-teal-500/30 text-sky-300 border border-sky-500/40 text-[10px] font-black cursor-pointer transition-all shadow-sm disabled:opacity-50"
-                        >
-                          {aiGeneratingServiceDesc ? (
-                            <>
-                              <RefreshCw className="w-3 h-3 animate-spin text-sky-400" />
-                              <span>Generating...</span>
-                            </>
-                          ) : (
-                            <>
-                              <Sparkles className="w-3 h-3 text-sky-400" />
-                              <span>✨ AI Generate Description</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                      <textarea
-                        rows={2}
-                        placeholder="Comprehensive repair solutions, troubleshooting, hardware upgrades..."
-                        value={newService.description}
-                        onChange={(e) => setNewService({ ...newService, description: e.target.value })}
-                        className="w-full bg-slate-950 text-slate-100 text-xs px-3 py-2 rounded-xl border border-slate-700 focus:border-sky-500 outline-none resize-none leading-relaxed"
-                      />
-                    </div>
-
-                    {/* Sub-services Items */}
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          Sub-Services / Items ({newService.items.length})
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => handleGenerateServiceDescription('new', 'english')}
-                          disabled={aiGeneratingServiceDesc || (!newService.title.trim() && !newService.sinhala.trim())}
-                          className="text-[10px] font-bold text-sky-400 hover:text-sky-300 flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                        >
-                          <Zap className="w-3 h-3 text-amber-400" />
-                          <span>⚡ Suggest Sub-Services</span>
-                        </button>
-                      </div>
-
-                      <div className="flex gap-2 mb-2">
-                        <input
-                          type="text"
-                          placeholder="e.g. Hardware Diagnostics & Fault Checking"
-                          value={newSubInput}
-                          onChange={(e) => setNewSubInput(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleAddServiceSubItem();
-                            }
-                          }}
-                          className="flex-1 bg-slate-950 text-slate-100 text-xs px-3 py-1.5 rounded-xl border border-slate-700 focus:border-sky-500 outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleAddServiceSubItem}
-                          disabled={!newSubInput.trim()}
-                          className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-slate-700 cursor-pointer disabled:opacity-50"
-                        >
-                          + Add Item
-                        </button>
-                      </div>
-
-                      {/* Chips Container */}
-                      <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto custom-scrollbar p-1.5 bg-slate-950/50 rounded-xl border border-slate-800/80">
-                        {newService.items.length === 0 ? (
-                          <span className="text-[10px] text-slate-500 italic p-1">
-                            No sub-services added yet. Type above or click "⚡ Suggest Sub-Services".
-                          </span>
-                        ) : (
-                          newService.items.map((item, idx) => {
-                            const name = typeof item === 'string' ? item : item.name;
-                            return (
-                              <span
-                                key={idx}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-sky-950/60 border border-sky-500/30 text-sky-300 text-[10px] font-medium"
-                              >
-                                <Check className="w-2.5 h-2.5 text-sky-400 shrink-0" />
-                                <span>{name}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveServiceSubItem(idx)}
-                                  className="text-slate-400 hover:text-rose-400 cursor-pointer ml-0.5"
-                                >
-                                  <X className="w-2.5 h-2.5" />
-                                </button>
+                        {serviceImageMode === 'ai' && (
+                          <div className={`${SUBCARD_CLASS} p-3.5 space-y-2.5`}>
+                            <div className="flex items-center justify-between">
+                              <span className="text-[11px] font-semibold text-[#CBD5E1] flex items-center gap-1.5">
+                                <Sparkles className="w-3.5 h-3.5 text-[#60A5FA]" />
+                                Generate 3D Isometric Tech Graphic (FLUX.1 Schnell)
                               </span>
-                            );
-                          })
+                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#3B82F6]/15 text-[#60A5FA] border border-[#3B82F6]/40">
+                                Free Tier
+                              </span>
+                            </div>
+                            <div className="flex gap-2">
+                              <input
+                                type="text"
+                                placeholder={newService.title ? `3D isometric render of ${newService.title}...` : 'e.g. Modern computer repair workshop...'}
+                                value={serviceAiPrompt}
+                                onChange={(e) => setServiceAiPrompt(e.target.value)}
+                                className={INPUT_CLASS}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleGenerateServiceAiImage('new')}
+                                disabled={aiGeneratingServiceImage || (!serviceAiPrompt.trim() && !newService.title.trim())}
+                                className={`${PRIMARY_BTN_CLASS} shrink-0`}
+                              >
+                                {aiGeneratingServiceImage ? (
+                                  <>
+                                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                    <span>Generating...</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Palette className="w-3.5 h-3.5" />
+                                    <span>Generate Image</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {serviceImageMode === 'file' && (
+                          <div className="relative border border-dashed border-[#2A354D] hover:border-[#3B82F6] rounded-[12px] p-5 text-center bg-[#0F1521] transition-colors">
+                            <input
+                              type="file"
+                              accept="image/*"
+                              disabled={serviceUploading}
+                              onChange={async (e) => {
+                                const f = e.target.files?.[0];
+                                if (!f) return;
+                                setServiceUploading(true);
+                                try {
+                                  const res = await uploadToCloudflare(f);
+                                  setNewService(prev => ({ ...prev, image: res.url }));
+                                  notify.success('Service graphic uploaded to Cloudflare R2!');
+                                } catch (err) {
+                                  notify.error(err.message || 'Failed to upload');
+                                } finally {
+                                  setServiceUploading(false);
+                                }
+                              }}
+                              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
+                            />
+                            <div className="flex flex-col items-center justify-center gap-1.5">
+                              <UploadCloud className={`w-5 h-5 text-[#60A5FA] ${serviceUploading ? 'animate-bounce' : ''}`} />
+                              <p className="text-xs font-semibold text-[#F8FAFC]">
+                                {serviceUploading ? 'Uploading to Cloudflare R2...' : 'Click or drop service visual here'}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                        {serviceImageMode === 'url' && (
+                          <input
+                            type="url"
+                            placeholder="https://pub-xxxx.r2.dev/service-1.jpg or any image URL"
+                            value={newService.image}
+                            onChange={(e) => setNewService({ ...newService, image: e.target.value })}
+                            className={`${INPUT_CLASS} font-mono`}
+                          />
+                        )}
+
+                        {/* Image Preview Thumbnail */}
+                        {newService.image && (
+                          <div className={`${SUBCARD_CLASS} p-2.5 flex items-center gap-3`}>
+                            <img
+                              src={newService.image}
+                              alt="Category Visual"
+                              className="w-14 h-14 object-cover rounded-lg border border-[#1F2A3F] shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <span className="text-[11px] font-semibold text-emerald-400 flex items-center gap-1">
+                                <Check className="w-3 h-3" /> Image Selected
+                              </span>
+                              <p className="text-[11px] text-[#94A3B8] truncate font-mono mt-0.5">{newService.image}</p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setNewService({ ...newService, image: '' })}
+                              className="p-1.5 rounded-lg text-[#94A3B8] hover:text-rose-400 hover:bg-[#1A2234] cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         )}
                       </div>
                     </div>
-                  </div>
-                </div>
 
-                <button
-                  type="submit"
-                  disabled={savingServices}
-                  className="w-full py-2.5 bg-gradient-to-r from-sky-500 via-teal-500 to-emerald-400 hover:from-sky-400 hover:to-emerald-300 text-slate-950 font-black rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-sky-500/20 disabled:opacity-50"
-                >
-                  <Plus className="w-4 h-4 stroke-[3]" />
-                  <span>Add Service Category to Public Site</span>
-                </button>
-              </form>
-            </div>
+                    {/* Right Column: Description & Sub-services */}
+                    <div className="space-y-3">
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+                            Overview Description
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => handleGenerateServiceDescription('new', 'sinhala')}
+                            disabled={aiGeneratingServiceDesc || (!newService.title.trim() && !newService.sinhala.trim())}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#3B82F6]/15 hover:bg-[#3B82F6]/25 text-[#60A5FA] border border-[#3B82F6]/40 text-[11px] font-semibold cursor-pointer transition-colors disabled:opacity-50"
+                          >
+                            {aiGeneratingServiceDesc ? (
+                              <>
+                                <RefreshCw className="w-3 h-3 animate-spin" />
+                                <span>Generating...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Sparkles className="w-3 h-3" />
+                                <span>AI Generate Description</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <textarea
+                          rows={2}
+                          placeholder="Comprehensive repair solutions, troubleshooting, hardware upgrades..."
+                          value={newService.description}
+                          onChange={(e) => setNewService({ ...newService, description: e.target.value })}
+                          className={`${INPUT_CLASS} resize-none leading-relaxed`}
+                        />
+                      </div>
+
+                      {/* Sub-services Items */}
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+                            Sub-Services / Items ({newService.items.length})
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => handleGenerateServiceDescription('new', 'english')}
+                            disabled={aiGeneratingServiceDesc || (!newService.title.trim() && !newService.sinhala.trim())}
+                            className="text-[11px] font-semibold text-amber-400 hover:text-amber-300 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <Zap className="w-3 h-3" />
+                            <span>Suggest Sub-Services</span>
+                          </button>
+                        </div>
+
+                        <div className="flex gap-2 mb-2">
+                          <input
+                            type="text"
+                            placeholder="e.g. Hardware Diagnostics & Fault Checking"
+                            value={newSubInput}
+                            onChange={(e) => setNewSubInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleAddServiceSubItem();
+                              }
+                            }}
+                            className={INPUT_CLASS}
+                          />
+                          <button
+                            type="button"
+                            onClick={handleAddServiceSubItem}
+                            disabled={!newSubInput.trim()}
+                            className={`${SECONDARY_BTN_CLASS} shrink-0 py-1.5`}
+                          >
+                            + Add Item
+                          </button>
+                        </div>
+
+                        {/* Chips Container */}
+                        <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto custom-scrollbar p-2 bg-[#0F1521] rounded-[12px] border border-[#1E293B]">
+                          {newService.items.length === 0 ? (
+                            <span className="text-[11px] text-[#64748B] italic p-1">
+                              No sub-services added yet. Type above or click &ldquo;Suggest Sub-Services&rdquo;.
+                            </span>
+                          ) : (
+                            newService.items.map((item, idx) => {
+                              const name = typeof item === 'string' ? item : item.name;
+                              return (
+                                <span
+                                  key={idx}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1A2234] border border-[#2A354D] text-[#CBD5E1] text-[11px] font-medium"
+                                >
+                                  <Check className="w-3 h-3 text-[#60A5FA] shrink-0" />
+                                  <span>{name}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveServiceSubItem(idx)}
+                                    className="text-[#94A3B8] hover:text-rose-400 cursor-pointer ml-0.5"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </span>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={savingServices}
+                    className={`${PRIMARY_BTN_CLASS} w-full py-2.5`}
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add Service Category to Public Site</span>
+                  </button>
+                </form>
+              </div>
             )}
 
             {/* Active Service Categories Grid */}
-            <div className="bg-[#071326] border border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-xl space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
+            <div className={`${CARD_CLASS} p-4 sm:p-5 space-y-4`}>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#1E293B] pb-3">
                 <div className="flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-sky-400" />
-                  <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-200">
+                  <Layers className="w-4 h-4 text-[#60A5FA]" />
+                  <h3 className="text-sm font-bold text-[#F8FAFC]">
                     Active Public Services Showcase ({servicesList.length})
                   </h3>
                 </div>
-                <p className="text-[11px] text-slate-400 hidden sm:block">
+                <p className="text-xs text-[#94A3B8]">
                   Displayed on the home page with interactive sub-services popups & WhatsApp inquiry
                 </p>
               </div>
@@ -1829,10 +1946,10 @@ export default function Settings({ isAdmin }) {
                 {servicesList.map((service, idx) => (
                   <div
                     key={service.id || idx}
-                    className={`rounded-2xl border p-4 flex flex-col justify-between transition-all space-y-3 ${
+                    className={`rounded-[12px] border p-4 flex flex-col justify-between transition-colors space-y-3 bg-[#0F1521] ${
                       service.active !== false
-                        ? 'bg-slate-950/80 border-slate-800/90 hover:border-sky-500/40'
-                        : 'bg-slate-950/40 border-slate-800/40 opacity-60'
+                        ? 'border-[#1E293B] hover:border-[#2A354D]'
+                        : 'border-[#1E293B]/60 opacity-60'
                     }`}
                   >
                     {/* Top Row: Thumbnail & Titles */}
@@ -1840,45 +1957,45 @@ export default function Settings({ isAdmin }) {
                       <img
                         src={service.image}
                         alt={service.title}
-                        className="w-16 h-16 object-cover rounded-xl border border-slate-800 shrink-0 bg-slate-900"
+                        className="w-16 h-16 object-cover rounded-lg border border-[#1F2A3F] shrink-0 bg-[#141B2A]"
                         onError={(e) => {
                           e.target.src = 'https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=300&q=80';
                         }}
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 mb-0.5">
-                          <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-300 font-bold border border-sky-500/30">
+                        <div className="flex items-center gap-1.5 mb-1">
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#3B82F6]/15 text-[#60A5FA] font-semibold border border-[#3B82F6]/40">
                             #{service.order || idx + 1}
                           </span>
                           {service.active !== false ? (
-                            <span className="text-[9px] font-bold text-emerald-400 flex items-center gap-0.5">
-                              <Eye className="w-2.5 h-2.5" /> Visible
+                            <span className="text-[10px] font-semibold text-emerald-400 flex items-center gap-1">
+                              <Eye className="w-3 h-3" /> Visible
                             </span>
                           ) : (
-                            <span className="text-[9px] font-bold text-slate-500 flex items-center gap-0.5">
-                              <EyeOff className="w-2.5 h-2.5" /> Hidden
+                            <span className="text-[10px] font-semibold text-[#64748B] flex items-center gap-1">
+                              <EyeOff className="w-3 h-3" /> Hidden
                             </span>
                           )}
                         </div>
-                        <h4 className="text-xs font-black text-white truncate">
+                        <h4 className="text-xs font-bold text-[#F8FAFC] truncate">
                           {service.title}
                         </h4>
-                        <p className="text-[11px] text-sky-400 font-semibold truncate">
+                        <p className="text-[11px] text-[#60A5FA] font-medium truncate mt-0.5">
                           {service.sinhala}
                         </p>
                       </div>
                     </div>
 
                     {/* Description snippet */}
-                    <p className="text-[11px] text-slate-400 line-clamp-2 leading-relaxed">
+                    <p className="text-xs text-[#94A3B8] line-clamp-2 leading-relaxed">
                       {service.description || 'No description provided.'}
                     </p>
 
                     {/* Sub-services count & chips */}
-                    <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
-                      <div className="flex items-center justify-between text-[10px]">
-                        <span className="text-slate-400 font-bold">Sub-Services:</span>
-                        <span className="font-mono text-sky-400 font-black">
+                    <div className="pt-2.5 border-t border-[#1E293B] space-y-2">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-[#94A3B8] font-medium">Sub-Services:</span>
+                        <span className="font-mono text-[#60A5FA] font-semibold">
                           {Array.isArray(service.items) ? service.items.length : 0} items
                         </span>
                       </div>
@@ -1886,13 +2003,16 @@ export default function Settings({ isAdmin }) {
                         {Array.isArray(service.items) && service.items.slice(0, 3).map((item, iIdx) => {
                           const name = typeof item === 'string' ? item : item.name;
                           return (
-                            <span key={iIdx} className="text-[9px] px-1.5 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-800 truncate max-w-[130px]">
+                            <span
+                              key={iIdx}
+                              className="text-[10px] px-2 py-0.5 rounded bg-[#141B2A] text-[#CBD5E1] border border-[#1F2A3F] truncate max-w-[130px]"
+                            >
                               {name}
                             </span>
                           );
                         })}
                         {Array.isArray(service.items) && service.items.length > 3 && (
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-900 text-slate-500 font-mono">
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-[#141B2A] text-[#64748B] font-mono border border-[#1F2A3F]">
                             +{service.items.length - 3} more
                           </span>
                         )}
@@ -1900,9 +2020,9 @@ export default function Settings({ isAdmin }) {
                     </div>
 
                     {/* Bottom Actions Row */}
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-800/80">
+                    <div className="flex items-center justify-between pt-2.5 border-t border-[#1E293B]">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-[10px] text-slate-400 font-bold">Order:</span>
+                        <span className="text-[11px] text-[#94A3B8] font-medium">Order:</span>
                         <select
                           value={service.order || idx + 1}
                           onChange={(e) => {
@@ -1914,10 +2034,10 @@ export default function Settings({ isAdmin }) {
                             updated.splice(targetIdx, 0, item);
                             handleSaveServices(updated);
                           }}
-                          className="bg-slate-900 text-slate-200 text-[10px] font-mono px-2 py-0.5 rounded border border-slate-700 outline-none cursor-pointer"
+                          className="bg-[#1A2234] text-[#F8FAFC] text-[11px] font-mono px-2 py-0.5 rounded-lg border border-[#2A354D] focus:border-[#3B82F6] outline-none cursor-pointer"
                         >
                           {servicesList.map((_, i) => (
-                            <option key={i + 1} value={i + 1}>
+                            <option key={i + 1} value={i + 1} className="bg-[#141B2A]">
                               {i + 1}
                             </option>
                           ))}
@@ -1930,10 +2050,10 @@ export default function Settings({ isAdmin }) {
                           onClick={() => handleToggleServiceVisibility(service.id)}
                           className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                             service.active !== false
-                              ? 'bg-slate-800 text-emerald-400 border-emerald-500/30 hover:bg-slate-700'
-                              : 'bg-slate-900 text-slate-500 border-slate-800 hover:text-slate-300'
+                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'
+                              : 'bg-[#1A2234] text-[#64748B] border-[#2A354D] hover:text-[#CBD5E1]'
                           }`}
-                          title={service.active !== false ? "Hide on public site" : "Show on public site"}
+                          title={service.active !== false ? 'Hide on public site' : 'Show on public site'}
                         >
                           {service.active !== false ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                         </button>
@@ -1946,7 +2066,7 @@ export default function Settings({ isAdmin }) {
                             });
                             setEditServiceAiPrompt(service.title || service.sinhala);
                           }}
-                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-sky-600 text-slate-300 hover:text-white border border-slate-700 transition-colors cursor-pointer"
+                          className="p-1.5 rounded-lg bg-[#1A2234] hover:bg-[#3B82F6] text-[#CBD5E1] hover:text-white border border-[#2A354D] hover:border-[#3B82F6] transition-colors cursor-pointer"
                           title="Edit Service Category"
                         >
                           <Edit className="w-3.5 h-3.5" />
@@ -1954,7 +2074,7 @@ export default function Settings({ isAdmin }) {
                         <button
                           type="button"
                           onClick={() => handleDeleteService(service.id)}
-                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-400 hover:text-white border border-slate-700 transition-colors cursor-pointer"
+                          className="p-1.5 rounded-lg bg-[#1A2234] hover:bg-rose-500/20 text-[#94A3B8] hover:text-rose-400 border border-[#2A354D] hover:border-rose-500/40 transition-colors cursor-pointer"
                           title="Delete Service Category"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1966,9 +2086,7 @@ export default function Settings({ isAdmin }) {
               </div>
             </div>
 
-            {/* ======================================================== */}
-            {/* EDIT SERVICE CATEGORY MODAL                              */}
-            {/* ======================================================== */}
+            {/* EDIT SERVICE CATEGORY MODAL */}
             <ServiceEditModal
               editingService={editingService}
               setEditingService={setEditingService}
@@ -1979,6 +2097,7 @@ export default function Settings({ isAdmin }) {
               editAiGeneratingServiceImage={editAiGeneratingServiceImage}
               handleGenerateServiceAiImage={handleGenerateServiceAiImage}
               editServiceUploading={editServiceUploading}
+              setEditServiceUploading={setEditServiceUploading}
               uploadToCloudflare={uploadToCloudflare}
               notify={notify}
               handleGenerateServiceDescription={handleGenerateServiceDescription}
@@ -1988,28 +2107,26 @@ export default function Settings({ isAdmin }) {
               servicesList={servicesList}
               handleUpdateEditingService={handleUpdateEditingService}
             />
-
           </div>
         )}
 
         {/* ======================================================== */}
-        {/* TAB: OUR WORKS SHOWCASE (PORTFOLIO GALLERY MANAGEMENT)    */}
+        {/* TAB 3: OUR WORKS SHOWCASE (PORTFOLIO GALLERY MANAGEMENT) */}
         {/* ======================================================== */}
         {activeTab === 'our-works' && (
-          <div className="space-y-6 animate-in fade-in duration-200">
-            
+          <div className="space-y-5 animate-in fade-in duration-150">
             {/* Add New Work Item Card (Collapsible) */}
             {!isNewWorkOpen ? (
-              <div className="bg-[#071326] border border-indigo-500/30 hover:border-indigo-500/50 rounded-2xl p-4 sm:p-5 shadow-xl flex items-center justify-between gap-4 transition-all">
+              <div className={`${CARD_CLASS} p-4 sm:p-5 flex items-center justify-between gap-4`}>
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shrink-0">
-                    <Layers className="w-5 h-5 text-indigo-400" />
+                  <div className="w-10 h-10 rounded-lg bg-[#1A2234] border border-[#2A354D] flex items-center justify-center text-[#60A5FA] shrink-0">
+                    <Layers className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-200 truncate flex items-center gap-2">
-                      <span>Add New Work Showcase Item</span>
+                    <h3 className="text-sm font-semibold text-[#F8FAFC] truncate">
+                      Add New Work Showcase Item
                     </h3>
-                    <p className="text-[11px] text-slate-400 hidden sm:block truncate">
+                    <p className="text-xs text-[#94A3B8] hidden sm:block truncate mt-0.5">
                       Upload portfolio photo, title, short description and publish to homepage cover-flow carousel
                     </p>
                   </div>
@@ -2018,25 +2135,25 @@ export default function Settings({ isAdmin }) {
                 <button
                   type="button"
                   onClick={() => setIsNewWorkOpen(true)}
-                  className="flex items-center gap-2 px-4 py-2 rounded-xl font-black text-xs bg-gradient-to-r from-indigo-500 to-sky-500 hover:from-indigo-400 hover:to-sky-400 text-white transition-all shadow-md shadow-indigo-500/20 cursor-pointer shrink-0"
+                  className={`${PRIMARY_BTN_CLASS} shrink-0`}
                 >
-                  <Plus className="w-4 h-4 text-white stroke-[3]" />
-                  <span>+ New Work Item</span>
+                  <Plus className="w-4 h-4" />
+                  <span>New Work Item</span>
                 </button>
               </div>
             ) : (
-              <div className="bg-[#071326] border border-indigo-500/30 rounded-2xl p-5 sm:p-6 shadow-xl space-y-5 animate-in fade-in duration-200">
-                <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
-                  <div className="flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-indigo-400" />
-                    <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-200">
+              <div className={`${CARD_CLASS} p-5 sm:p-6 space-y-5 animate-in fade-in duration-150`}>
+                <div className="flex items-center justify-between border-b border-[#1E293B] pb-3.5">
+                  <div className="flex items-center gap-2.5">
+                    <Layers className="w-4 h-4 text-[#60A5FA]" />
+                    <h3 className="text-sm font-bold text-[#F8FAFC]">
                       Add New Showcase Item
                     </h3>
                   </div>
                   <button
                     type="button"
                     onClick={() => setIsNewWorkOpen(false)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-colors cursor-pointer"
+                    className={`${SECONDARY_BTN_CLASS} py-1.5 px-3`}
                   >
                     <ChevronUp className="w-3.5 h-3.5" />
                     <span>Collapse</span>
@@ -2047,18 +2164,18 @@ export default function Settings({ isAdmin }) {
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                     {/* Left Column: Image Upload & Preview */}
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[11px] font-semibold uppercase tracking-wider text-[#CBD5E1]">
                           Work Showcase Photo *
                         </label>
-                        <div className="flex items-center gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-xs">
+                        <div className="flex items-center gap-1 bg-[#0F1521] p-0.5 rounded-lg border border-[#1E293B] text-[11px]">
                           <button
                             type="button"
                             onClick={() => setWorkImageMode('file')}
-                            className={`px-2 py-0.5 rounded cursor-pointer transition-all ${
+                            className={`px-2.5 py-0.5 rounded-md border cursor-pointer transition-colors ${
                               workImageMode === 'file'
-                                ? 'bg-indigo-500/20 text-indigo-300 font-bold'
-                                : 'text-slate-400 hover:text-slate-200'
+                                ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#60A5FA] font-semibold'
+                                : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
                             }`}
                           >
                             Upload File
@@ -2066,10 +2183,10 @@ export default function Settings({ isAdmin }) {
                           <button
                             type="button"
                             onClick={() => setWorkImageMode('url')}
-                            className={`px-2 py-0.5 rounded cursor-pointer transition-all ${
+                            className={`px-2.5 py-0.5 rounded-md border cursor-pointer transition-colors ${
                               workImageMode === 'url'
-                                ? 'bg-indigo-500/20 text-indigo-300 font-bold'
-                                : 'text-slate-400 hover:text-slate-200'
+                                ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#60A5FA] font-semibold'
+                                : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
                             }`}
                           >
                             Paste URL
@@ -2078,7 +2195,7 @@ export default function Settings({ isAdmin }) {
                       </div>
 
                       {workImageMode === 'file' ? (
-                        <div className="relative border-2 border-dashed border-slate-700 hover:border-indigo-500/60 rounded-2xl p-6 text-center bg-slate-950/60 transition-colors group">
+                        <div className="relative border border-dashed border-[#2A354D] hover:border-[#3B82F6] rounded-[12px] p-6 text-center bg-[#0F1521] transition-colors">
                           <input
                             type="file"
                             accept="image/*"
@@ -2087,11 +2204,11 @@ export default function Settings({ isAdmin }) {
                             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
                           />
                           <div className="flex flex-col items-center justify-center gap-2">
-                            <UploadCloud className="w-8 h-8 text-indigo-400 group-hover:scale-110 transition-transform" />
-                            <p className="text-xs font-bold text-slate-200">
+                            <UploadCloud className="w-7 h-7 text-[#60A5FA]" />
+                            <p className="text-xs font-semibold text-[#F8FAFC]">
                               {workUploading ? 'Uploading / Processing photo...' : 'Click or drop sample photo here'}
                             </p>
-                            <p className="text-[10px] text-slate-400">Supports JPG, PNG, WebP (Portrait or Landscape)</p>
+                            <p className="text-[11px] text-[#64748B]">Supports JPG, PNG, WebP (Portrait or Landscape)</p>
                           </div>
                         </div>
                       ) : (
@@ -2100,23 +2217,23 @@ export default function Settings({ isAdmin }) {
                           value={newWork.image}
                           onChange={(e) => setNewWork(prev => ({ ...prev, image: e.target.value }))}
                           placeholder="https://... or /images/services/..."
-                          className="w-full bg-slate-950 text-slate-100 px-3.5 py-2.5 rounded-xl border border-slate-700 focus:border-indigo-500 outline-none font-mono text-xs"
+                          className={`${INPUT_CLASS} font-mono`}
                         />
                       )}
 
                       {/* Image Preview */}
                       {newWork.image && (
-                        <div className="p-2.5 bg-slate-950 rounded-xl border border-slate-800 flex items-center gap-3">
+                        <div className={`${SUBCARD_CLASS} p-2.5 flex items-center gap-3`}>
                           <img
                             src={newWork.image}
                             alt="Preview"
-                            className="w-16 h-16 object-cover rounded-lg border border-slate-700 shrink-0"
+                            className="w-16 h-16 object-cover rounded-lg border border-[#1F2A3F] shrink-0"
                           />
                           <div className="min-w-0 flex-1">
-                            <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
+                            <span className="text-[11px] font-semibold text-emerald-400 flex items-center gap-1">
                               <Check className="w-3 h-3" /> Image Loaded & Ready
                             </span>
-                            <p className="text-[11px] text-slate-400 truncate font-mono mt-0.5">{newWork.image}</p>
+                            <p className="text-[11px] text-[#94A3B8] truncate font-mono mt-0.5">{newWork.image}</p>
                           </div>
                         </div>
                       )}
@@ -2125,28 +2242,28 @@ export default function Settings({ isAdmin }) {
                     {/* Right Column: Title & Small Description */}
                     <div className="space-y-3">
                       <div>
-                        <label className="text-xs font-bold uppercase tracking-wider text-slate-300 block mb-1">
+                        <label className={LABEL_CLASS}>
                           Work Title *
                         </label>
                         <input
                           type="text"
                           value={newWork.title}
                           onChange={(e) => setNewWork(prev => ({ ...prev, title: e.target.value }))}
-                          className="w-full bg-slate-950 text-slate-100 text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 focus:border-indigo-500 outline-none"
+                          className={INPUT_CLASS}
                           placeholder="e.g. Modern Executive ATS Resume"
                           required
                         />
                       </div>
 
                       <div>
-                        <label className="text-xs font-bold uppercase tracking-wider text-slate-300 block mb-1">
+                        <label className={LABEL_CLASS}>
                           Small Description *
                         </label>
                         <textarea
                           rows={4}
                           value={newWork.description}
                           onChange={(e) => setNewWork(prev => ({ ...prev, description: e.target.value }))}
-                          className="w-full bg-slate-950 text-slate-100 text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 focus:border-indigo-500 outline-none resize-none leading-relaxed"
+                          className={`${INPUT_CLASS} resize-none leading-relaxed`}
                           placeholder="Concise overview of the work sample or project details..."
                           required
                         />
@@ -2154,18 +2271,18 @@ export default function Settings({ isAdmin }) {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+                  <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#1E293B]">
                     <button
                       type="button"
                       onClick={() => setIsNewWorkOpen(false)}
-                      className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer"
+                      className={SECONDARY_BTN_CLASS}
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
                       disabled={savingWorks || workUploading}
-                      className="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 hover:from-indigo-400 hover:to-sky-400 text-white font-black text-xs transition-all shadow-md shadow-indigo-500/20 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+                      className={PRIMARY_BTN_CLASS}
                     >
                       <Plus className="w-4 h-4" />
                       <span>{savingWorks ? 'Saving...' : 'Add & Publish to Our Works'}</span>
@@ -2176,44 +2293,44 @@ export default function Settings({ isAdmin }) {
             )}
 
             {/* Works Showcase List & Reorder Section */}
-            <div className="bg-[#071326] border border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-xl space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
+            <div className={`${CARD_CLASS} p-4 sm:p-5 space-y-4`}>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#1E293B] pb-3">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-indigo-400" />
+                  <h3 className="text-sm font-bold text-[#F8FAFC] flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-[#60A5FA]" />
                     <span>Showcase Portfolio Items ({worksList.length})</span>
                   </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <p className="text-xs text-[#94A3B8] mt-0.5">
                     Display sequence on homepage cover-flow carousel. Use Move Up / Down buttons to rearrange order.
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-[11px] text-slate-400 font-mono bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-800">
+                  <span className="text-[11px] text-[#CBD5E1] font-mono bg-[#0F1521] px-2.5 py-1 rounded-lg border border-[#1E293B]">
                     Total: {worksList.length} items
                   </span>
                 </div>
               </div>
 
-              {/* Works Items Grid / List */}
+              {/* Works Items List */}
               {worksList.length === 0 ? (
-                <div className="text-center py-12 px-4 rounded-xl border border-dashed border-slate-800 bg-slate-950/40">
-                  <Layers className="w-10 h-10 text-slate-600 mx-auto mb-2" />
-                  <p className="text-sm font-bold text-slate-400">No work items found</p>
-                  <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                    Click "Reset Defaults" to load standard showcase items, or click "+ New Work Item" to add your own creations.
+                <div className="text-center py-12 px-4 rounded-[12px] border border-dashed border-[#2A354D] bg-[#0F1521]">
+                  <Layers className="w-10 h-10 text-[#64748B] mx-auto mb-2" />
+                  <p className="text-sm font-semibold text-[#CBD5E1]">No work items found</p>
+                  <p className="text-xs text-[#94A3B8] mt-1 max-w-sm mx-auto">
+                    Click &ldquo;Reset Defaults&rdquo; to load standard showcase items, or click &ldquo;New Work Item&rdquo; to add your own creations.
                   </p>
-                  <div className="mt-4 flex items-center justify-center gap-3">
+                  <div className="mt-4 flex items-center justify-center gap-2.5">
                     <button
                       type="button"
                       onClick={handleResetDefaultWorks}
-                      className="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs"
+                      className={SECONDARY_BTN_CLASS}
                     >
                       Reset Defaults
                     </button>
                     <button
                       type="button"
                       onClick={() => setIsNewWorkOpen(true)}
-                      className="px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs"
+                      className={PRIMARY_BTN_CLASS}
                     >
                       + Add First Work
                     </button>
@@ -2228,15 +2345,14 @@ export default function Settings({ isAdmin }) {
                     return (
                       <div
                         key={work.id || idx}
-                        className={`p-3.5 sm:p-4 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                        className={`p-3.5 sm:p-4 rounded-[12px] border transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#0F1521] ${
                           work.active !== false
-                            ? 'bg-[#09152b] border-slate-800 hover:border-slate-700'
-                            : 'bg-slate-950/60 border-slate-800/50 opacity-60'
+                            ? 'border-[#1E293B] hover:border-[#2A354D]'
+                            : 'border-[#1E293B]/60 opacity-60'
                         }`}
                       >
                         {/* Left: Reorder controls + Thumbnail + Details */}
                         <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
-                          
                           {/* Order Badging & Move Up/Down Buttons */}
                           <div className="flex flex-col items-center justify-center gap-1 shrink-0">
                             <button
@@ -2244,16 +2360,16 @@ export default function Settings({ isAdmin }) {
                               onClick={() => handleMoveWork(idx, 'up')}
                               disabled={isFirst}
                               title="Move Up"
-                              className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                              className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                                 isFirst
-                                  ? 'text-slate-700 cursor-not-allowed'
-                                  : 'bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-slate-300'
+                                  ? 'bg-[#141B2A] border-[#1F2A3F] text-[#64748B] opacity-40 cursor-not-allowed'
+                                  : 'bg-[#1A2234] border-[#2A354D] hover:bg-[#3B82F6] hover:border-[#3B82F6] text-[#CBD5E1] hover:text-white'
                               }`}
                             >
                               <ChevronUp className="w-4 h-4" />
                             </button>
 
-                            <span className="text-[10px] font-mono font-black text-indigo-400 bg-indigo-500/10 border border-indigo-500/30 px-1.5 py-0.5 rounded">
+                            <span className="text-[10px] font-mono font-semibold text-[#60A5FA] bg-[#3B82F6]/15 border border-[#3B82F6]/40 px-1.5 py-0.5 rounded">
                               #{idx + 1}
                             </span>
 
@@ -2262,10 +2378,10 @@ export default function Settings({ isAdmin }) {
                               onClick={() => handleMoveWork(idx, 'down')}
                               disabled={isLast}
                               title="Move Down"
-                              className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                              className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                                 isLast
-                                  ? 'text-slate-700 cursor-not-allowed'
-                                  : 'bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-slate-300'
+                                  ? 'bg-[#141B2A] border-[#1F2A3F] text-[#64748B] opacity-40 cursor-not-allowed'
+                                  : 'bg-[#1A2234] border-[#2A354D] hover:bg-[#3B82F6] hover:border-[#3B82F6] text-[#CBD5E1] hover:text-white'
                               }`}
                             >
                               <ChevronDown className="w-4 h-4" />
@@ -2273,7 +2389,7 @@ export default function Settings({ isAdmin }) {
                           </div>
 
                           {/* Image Thumbnail */}
-                          <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-slate-700 shrink-0 bg-slate-950">
+                          <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-lg overflow-hidden border border-[#1F2A3F] shrink-0 bg-[#141B2A]">
                             <img
                               src={work.image}
                               alt={work.title}
@@ -2281,8 +2397,8 @@ export default function Settings({ isAdmin }) {
                               loading="lazy"
                             />
                             {work.active === false && (
-                              <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                                <span className="text-[9px] font-bold text-amber-300 bg-black/80 px-1 py-0.5 rounded">
+                              <div className="absolute inset-0 bg-[#0B0F17]/75 flex items-center justify-center">
+                                <span className="text-[9px] font-semibold text-amber-300 bg-[#141B2A] border border-amber-500/30 px-1.5 py-0.5 rounded">
                                   Hidden
                                 </span>
                               </div>
@@ -2291,56 +2407,52 @@ export default function Settings({ isAdmin }) {
 
                           {/* Text Info */}
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <h4 className="text-sm font-bold text-white truncate">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h4 className="text-sm font-bold text-[#F8FAFC] truncate">
                                 {work.title}
                               </h4>
                               {work.active === false && (
-                                <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
                                   Draft / Hidden
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs text-slate-300 line-clamp-2 mt-1 leading-relaxed">
+                            <p className="text-xs text-[#94A3B8] line-clamp-2 mt-1 leading-relaxed">
                               {work.description}
                             </p>
                           </div>
-
                         </div>
 
                         {/* Right: Actions */}
-                        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-800/80 w-full sm:w-auto justify-end">
-                          {/* Toggle Active */}
+                        <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center pt-2.5 sm:pt-0 border-t sm:border-t-0 border-[#1E293B] w-full sm:w-auto justify-end">
                           <button
                             type="button"
                             onClick={() => handleToggleWorkActive(work.id)}
                             title={work.active !== false ? 'Hide from website' : 'Show on website'}
-                            className={`p-2 rounded-xl border transition-colors cursor-pointer ${
+                            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
                               work.active !== false
-                                ? 'bg-slate-800/80 border-slate-700 text-slate-300 hover:text-white hover:bg-slate-700'
-                                : 'bg-amber-500/10 border-amber-500/30 text-amber-400 hover:bg-amber-500/20'
+                                ? 'bg-[#1A2234] border-[#2A354D] text-[#CBD5E1] hover:text-[#F8FAFC] hover:bg-[#232D44]'
+                                : 'bg-amber-500/15 border-amber-500/30 text-amber-400 hover:bg-amber-500/20'
                             }`}
                           >
                             {work.active !== false ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
                           </button>
 
-                          {/* Edit Button */}
                           <button
                             type="button"
                             onClick={() => setEditingWork({ ...work, originalIndex: idx })}
                             title="Edit Work Details"
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-sky-500 hover:text-slate-950 text-slate-200 border border-slate-700 text-xs font-bold transition-all cursor-pointer"
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1A2234] hover:bg-[#3B82F6] text-[#CBD5E1] hover:text-white border border-[#2A354D] hover:border-[#3B82F6] text-xs font-medium transition-colors cursor-pointer"
                           >
                             <Edit className="w-3.5 h-3.5" />
                             <span>Edit</span>
                           </button>
 
-                          {/* Delete Button */}
                           <button
                             type="button"
                             onClick={() => handleDeleteWork(work.id)}
                             title="Delete Work Item"
-                            className="p-2 rounded-xl bg-slate-800/80 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border border-slate-700 hover:border-red-500/30 transition-all cursor-pointer"
+                            className="p-2 rounded-lg bg-[#1A2234] hover:bg-rose-500/20 text-[#94A3B8] hover:text-rose-400 border border-[#2A354D] hover:border-rose-500/40 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -2363,7 +2475,6 @@ export default function Settings({ isAdmin }) {
               handleEditWorkFileUpload={handleEditWorkFileUpload}
               handleSaveEditedWork={handleSaveEditedWork}
             />
-
           </div>
         )}
 
@@ -2375,69 +2486,69 @@ export default function Settings({ isAdmin }) {
         )}
 
         {/* ======================================================== */}
-        {/* TAB 3: STORAGE SETTINGS (Cloudflare R2, Supabase, Cache) */}
+        {/* TAB 5: STORAGE SETTINGS (Cloudflare R2, Supabase, Cache) */}
         {/* ======================================================== */}
         {activeTab === 'storage' && (
-          <div className="space-y-5 animate-in fade-in duration-200">
-            <div className="bg-[#071326] border border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-xl space-y-5">
-              <div className="border-b border-slate-800/80 pb-3">
-                <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">
-                  <Database className="w-4 h-4 text-sky-400" />
-                  Cloud Storage & Database Infrastructure
+          <div className="space-y-5 animate-in fade-in duration-150">
+            <div className={`${CARD_CLASS} p-5 sm:p-6 space-y-5`}>
+              <div className="border-b border-[#1E293B] pb-3.5">
+                <h3 className="text-sm font-bold text-[#F8FAFC] flex items-center gap-2">
+                  <Database className="w-4 h-4 text-[#60A5FA]" />
+                  <span>Cloud Storage & Database Infrastructure</span>
                 </h3>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className="text-xs text-[#94A3B8] mt-1">
                   Cloudflare R2 global object storage bucket, Supabase database latency and local client cache management.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                
                 {/* Cloudflare R2 Storage Card */}
-                <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 flex flex-col justify-between space-y-3">
+                <div className={`${SUBCARD_CLASS} p-4 flex flex-col justify-between space-y-3`}>
                   <div>
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-200 flex items-center gap-2">
-                        <UploadCloud className="w-4 h-4 text-sky-400" />
+                      <span className="text-xs font-semibold text-[#F8FAFC] flex items-center gap-2">
+                        <UploadCloud className="w-4 h-4 text-[#60A5FA]" />
                         Cloudflare R2 Object Storage
                       </span>
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
                     </div>
-                    <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                    <p className="text-xs text-[#94A3B8] mt-1.5 leading-relaxed">
                       S3-compatible bucket storing high-resolution product images, repair job attachments, and promotional flyers.
                     </p>
                   </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-800">
-                    <span className="text-xs text-slate-400">Status: Connected</span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-bold">
+                  <div className="flex items-center justify-between pt-2.5 border-t border-[#1E293B]">
+                    <span className="text-xs text-[#94A3B8]">Status: Connected</span>
+                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-semibold">
                       CDN Active
                     </span>
                   </div>
                 </div>
 
                 {/* Supabase Cloud Database Card */}
-                <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 flex flex-col justify-between space-y-3">
+                <div className={`${SUBCARD_CLASS} p-4 flex flex-col justify-between space-y-3`}>
                   <div>
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-200 flex items-center gap-2">
+                      <span className="text-xs font-semibold text-[#F8FAFC] flex items-center gap-2">
                         <Database className="w-4 h-4 text-emerald-400" />
                         Supabase PostgreSQL Database
                       </span>
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
                     </div>
-                    <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                    <p className="text-xs text-[#94A3B8] mt-1.5 leading-relaxed">
                       Real-time database powering inventory items, repair jobs, sales records, customer dues, and system settings.
                     </p>
                   </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-800">
-                    <span className="text-xs text-slate-400">
+                  <div className="flex items-center justify-between pt-2.5 border-t border-[#1E293B]">
+                    <span className="text-xs text-[#94A3B8] font-mono">
                       {pingLatency !== null ? `Latency: ${pingLatency}ms` : 'Status: Ready'}
                     </span>
                     <button
+                      type="button"
                       onClick={handleRunDiagnostic}
                       disabled={testingPing}
-                      className="px-3 py-1 rounded-lg text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white cursor-pointer disabled:opacity-50"
+                      className={`${PRIMARY_BTN_CLASS} py-1.5 px-3`}
                     >
                       {testingPing ? 'Testing...' : 'Test Ping'}
                     </button>
@@ -2445,26 +2556,26 @@ export default function Settings({ isAdmin }) {
                 </div>
 
                 {/* Cloudflare Workers AI Engine Card */}
-                <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 flex flex-col justify-between space-y-3">
+                <div className={`${SUBCARD_CLASS} p-4 flex flex-col justify-between space-y-3`}>
                   <div>
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-200 flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-purple-400" />
+                      <span className="text-xs font-semibold text-[#F8FAFC] flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-[#60A5FA]" />
                         Cloudflare Workers AI Gateway
                       </span>
-                      <span className="w-2.5 h-2.5 rounded-full bg-purple-400 shadow-[0_0_8px_rgba(192,132,252,0.8)]"></span>
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#3B82F6]" />
                     </div>
-                    <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                    <p className="text-xs text-[#94A3B8] mt-1.5 leading-relaxed">
                       Serverless generative AI inference on Meta Llama 3.1 8B, drafting high-converting marketing copy with zero server costs.
                     </p>
                   </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-800">
-                    <span className="text-xs text-slate-400 font-mono text-[11px]">Free 10K Neurons/Day</span>
+                  <div className="flex items-center justify-between pt-2.5 border-t border-[#1E293B]">
+                    <span className="text-[11px] text-[#94A3B8] font-mono">Free 10K Neurons/Day</span>
                     <button
                       type="button"
                       onClick={() => handleOpenAiModal('new')}
-                      className="px-3 py-1 rounded-lg text-xs font-bold bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white cursor-pointer shadow-sm"
+                      className={`${PRIMARY_BTN_CLASS} py-1.5 px-3`}
                     >
                       Open AI Assistant
                     </button>
@@ -2472,18 +2583,19 @@ export default function Settings({ isAdmin }) {
                 </div>
 
                 {/* Client Cache Management Card */}
-                <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 flex flex-col justify-between space-y-3 sm:col-span-2">
+                <div className={`${SUBCARD_CLASS} p-4 flex flex-col justify-between space-y-3 sm:col-span-2`}>
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                      <h4 className="text-xs font-bold text-slate-200 flex items-center gap-2">
-                        <RefreshCw className="w-4 h-4 text-purple-400" />
+                      <h4 className="text-xs font-semibold text-[#F8FAFC] flex items-center gap-2">
+                        <RefreshCw className="w-4 h-4 text-[#60A5FA]" />
                         Browser Cache & Progressive Web App (PWA) Storage
                       </h4>
-                      <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                      <p className="text-xs text-[#94A3B8] mt-1 leading-relaxed">
                         Unregister old Service Worker versions, flush temporary cache, and reload fresh application state.
                       </p>
                     </div>
                     <button
+                      type="button"
                       onClick={async () => {
                         if ('serviceWorker' in navigator) {
                           const registrations = await navigator.serviceWorker.getRegistrations();
@@ -2496,20 +2608,17 @@ export default function Settings({ isAdmin }) {
                         notify.success('Cache cleared! Reloading application...');
                         setTimeout(() => window.location.reload(true), 600);
                       }}
-                      className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600/20 text-rose-400 hover:bg-rose-600 hover:text-white border border-rose-500/30 transition-all cursor-pointer whitespace-nowrap self-start sm:self-auto"
+                      className="px-4 py-2 rounded-lg text-xs font-semibold bg-rose-500/15 text-rose-400 hover:bg-rose-600 hover:text-white border border-rose-500/30 transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto"
                     >
                       Clear Cache & Hard Reload
                     </button>
                   </div>
                 </div>
-
               </div>
             </div>
           </div>
         )}
-
       </div>
-
     </div>
   );
 }

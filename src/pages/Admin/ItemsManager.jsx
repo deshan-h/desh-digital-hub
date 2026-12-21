@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { categoryService } from '../../services/supabaseService';
 import {
   syncCatalogToGoogleSheet,
@@ -9,44 +9,35 @@ import {
 } from '../../services/googleSheetSync';
 import { notify } from '../../utils/toast';
 import DeleteConfirmModal from '../../components/DeleteConfirmModal';
-import { 
-  Tags, 
-  Plus, 
-  Edit2, 
-  Trash2, 
-  Save, 
-  X, 
-  Printer, 
-  Layers, 
-  Image as ImageIcon, 
-  Download, 
-  Code, 
-  Settings, 
-  Package, 
-  ArrowUp, 
-  ArrowDown, 
-  HelpCircle, 
+import {
+  Tags,
+  Plus,
+  Edit2,
+  Trash2,
+  Save,
+  X,
+  Download,
+  Package,
+  ArrowUp,
+  ArrowDown,
   GripVertical,
   Search,
-  Check,
-  TrendingUp,
   Sparkles,
   Boxes,
-  RotateCcw,
   RefreshCw
 } from 'lucide-react';
 
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
-import { 
-  FcPackage, 
-  FcPrint, 
-  FcTemplate, 
-  FcDocument, 
-  FcRules, 
-  FcImageFile, 
-  FcDataBackup, 
-  FcCommandLine, 
-  FcSettings 
+import {
+  FcPackage,
+  FcPrint,
+  FcTemplate,
+  FcDocument,
+  FcRules,
+  FcImageFile,
+  FcDataBackup,
+  FcCommandLine,
+  FcSettings
 } from 'react-icons/fc';
 import { SiGooglesheets } from 'react-icons/si';
 import { BsFiletypeCsv, BsFiletypePdf } from 'react-icons/bs';
@@ -66,15 +57,15 @@ const ICON_MAP = {
 const AVAILABLE_ICONS = Object.keys(ICON_MAP);
 
 const META_AI_PILL_STYLES = {
-  On: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow-[0_0_8px_rgba(16,185,129,0.2)]',
-  Ask: 'bg-amber-500/20 text-amber-300 border-amber-500/40 shadow-[0_0_8px_rgba(245,158,11,0.2)]',
-  Off: 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+  On: 'bg-[#22C55E]/15 text-[#4ADE80] border-[#22C55E]/30',
+  Ask: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+  Off: 'bg-rose-500/15 text-rose-400 border-rose-500/30'
 };
 
 function MetaAiPillSelector({ value, onChange, compact = true }) {
   return (
     <div
-      className="inline-flex items-center rounded-lg bg-slate-950/90 border border-slate-800 p-0.5 gap-0.5 shrink-0"
+      className="inline-flex items-center rounded-lg bg-[#0F1521] border border-[#1E293B] p-0.5 gap-0.5 shrink-0"
       title="Meta AI Response: On (Quote Price) | Ask (Custom Quote) | Off (Do Not Quote)"
     >
       {META_AI_MODES.map((mode) => {
@@ -87,10 +78,10 @@ function MetaAiPillSelector({ value, onChange, compact = true }) {
               e.stopPropagation();
               if (!active) onChange(mode);
             }}
-            className={`${compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]'} rounded-md font-bold border transition-all cursor-pointer ${
+            className={`${compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]'} rounded-md font-semibold border transition-colors cursor-pointer ${
               active
                 ? META_AI_PILL_STYLES[mode]
-                : 'border-transparent text-slate-500 hover:text-slate-300 hover:bg-slate-800/60'
+                : 'border-transparent text-[#64748B] hover:text-[#CBD5E1] hover:bg-[#1A2234]'
             }`}
           >
             {mode}
@@ -221,32 +212,37 @@ export default function ItemsManager() {
   const [newItemQty, setNewItemQty] = useState("");
   const [newItemMetaAi, setNewItemMetaAi] = useState("Ask");
 
-  const fetchCategories = async () => {
+  const loadCategoriesData = useCallback(async () => {
+    const data = await categoryService.getCategories();
+
+    const CATEGORY_ORDER = [
+      "Printing & Scanning",
+      "Document Laminating",
+      "Book Binding",
+      "Type Setting",
+      "Online Services",
+      "Downloads & Media",
+      "Custom & Utilities"
+    ];
+
+    data.sort((a, b) => {
+      if (a.order !== undefined && b.order !== undefined) {
+        return a.order - b.order;
+      }
+      let indexA = CATEGORY_ORDER.indexOf(a.category);
+      let indexB = CATEGORY_ORDER.indexOf(b.category);
+      if (indexA === -1) indexA = 999;
+      if (indexB === -1) indexB = 999;
+      return indexA - indexB;
+    });
+
+    return data;
+  }, []);
+
+  const fetchCategories = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await categoryService.getCategories();
-
-      const CATEGORY_ORDER = [
-        "Printing & Scanning",
-        "Document Laminating",
-        "Book Binding",
-        "Type Setting",
-        "Online Services",
-        "Downloads & Media",
-        "Custom & Utilities"
-      ];
-      
-      data.sort((a, b) => {
-        if (a.order !== undefined && b.order !== undefined) {
-          return a.order - b.order;
-        }
-        let indexA = CATEGORY_ORDER.indexOf(a.category);
-        let indexB = CATEGORY_ORDER.indexOf(b.category);
-        if (indexA === -1) indexA = 999;
-        if (indexB === -1) indexB = 999;
-        return indexA - indexB;
-      });
-
+      const data = await loadCategoriesData();
       setCategories(data);
     } catch (err) {
       console.error(err);
@@ -254,11 +250,25 @@ export default function ItemsManager() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [loadCategoriesData]);
 
   useEffect(() => {
-    fetchCategories();
-  }, []);
+    let active = true;
+    loadCategoriesData()
+      .then((data) => {
+        if (active) setCategories(data);
+      })
+      .catch((err) => {
+        console.error(err);
+        if (active) notify.error("Failed to load categories");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loadCategoriesData]);
 
   const handleMigrate = async () => {
     setIsMigrating(true);
@@ -605,125 +615,64 @@ export default function ItemsManager() {
 
   if (loading) {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center gap-3">
-        <div className="animate-spin w-8 h-8 border-4 border-sky-500 border-t-transparent rounded-full"></div>
-        <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">Loading Products & Catalog...</p>
+      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#0B0F17]">
+        <div className="animate-spin w-8 h-8 border-2 border-[#3B82F6] border-t-transparent rounded-full"></div>
+        <p className="text-xs text-[#94A3B8] font-semibold uppercase tracking-wider">Loading Products & Catalog...</p>
       </div>
     );
   }
 
   return (
-    <div className="w-full h-full flex flex-col space-y-2 overflow-hidden text-slate-100">
-      
-      {/* Top Header Control Strip */}
-      <div className="relative z-20 bg-slate-900/60 backdrop-blur-md border border-slate-800/80 rounded-2xl p-2 sm:p-2.5 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-2.5 shrink-0">
-        
-        {/* Left: Title & Quick Counts */}
-        <div className="flex items-center gap-3 w-full sm:w-auto">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-sky-500/20 to-teal-500/20 border border-sky-500/30 flex items-center justify-center text-sky-400 shrink-0 shadow-inner">
-            <Tags className="w-4 h-4 text-sky-400" />
+    <div className="w-full h-full flex flex-col space-y-3.5 overflow-hidden bg-[#0B0F17] text-[#CBD5E1]">
+
+      {/* Top Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-[10px] bg-[#141B2A] border border-[#1F2A3F] flex items-center justify-center text-[#60A5FA] shrink-0">
+            <Tags className="w-4 h-4" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-black text-white tracking-wider uppercase">
+              <h1 className="text-xl sm:text-2xl font-bold text-[#F8FAFC] tracking-tight">
                 {catalogMode === 'resale' ? 'Resale Items' : 'Services Catalog'}
-              </h2>
-              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-400 border border-sky-500/20 font-mono">
+              </h1>
+              <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-[#3B82F6]/15 text-[#60A5FA] border border-[#3B82F6]/30">
                 {totalItemsCount} Items
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 hidden sm:block">
+            <p className="text-xs text-[#94A3B8] mt-0.5">
               {catalogMode === 'resale'
                 ? 'Physical resale inventory with buying cost tracking'
                 : `${categories.length} Categories • Expense-Based Model (No per-service cost)`}
             </p>
           </div>
-
-          {/* Services / Resale Items Toggle */}
-          <div className="flex items-center bg-[#090d16] p-0.5 rounded-xl border border-slate-800 ml-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setCatalogMode('services');
-                setEditingItem(null);
-                setNewItemMode(null);
-              }}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                catalogMode === 'services'
-                  ? 'bg-sky-500 text-slate-950 font-black shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <span>Services</span>
-              <span className={`text-[9px] font-mono px-1 rounded ${catalogMode === 'services' ? 'bg-slate-950/20 text-slate-950' : 'bg-slate-800 text-slate-400'}`}>
-                {servicesItemsCount}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setCatalogMode('resale');
-                setEditingItem(null);
-                setNewItemMode(null);
-              }}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                catalogMode === 'resale'
-                  ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <span>Resale Items</span>
-              <span className={`text-[9px] font-mono px-1 rounded ${catalogMode === 'resale' ? 'bg-slate-950/20 text-slate-950' : 'bg-slate-800 text-slate-400'}`}>
-                {resaleItemsCount}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        {/* Center: Search Box */}
-        <div className="relative w-full sm:w-72">
-          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Search service / item name..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-[#090d16] border border-slate-800 focus:border-sky-500/80 rounded-xl pl-8.5 pr-7 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none transition-all shadow-inner"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
         </div>
 
         {/* Right: Actions */}
-        <div className="flex items-center gap-1.5 w-full sm:w-auto justify-end">
+        <div className="flex flex-wrap items-center gap-2">
           {categories.length === 0 && (
-            <button 
+            <button
+              type="button"
               onClick={handleMigrate}
               disabled={isMigrating}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs font-bold border border-slate-700/80 transition-all cursor-pointer shadow-sm"
+              className="px-3.5 py-2 rounded-lg bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[#F8FAFC] text-xs font-medium transition-colors duration-150 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               title="Initialize Default Catalog"
             >
-              <Download className="w-3.5 h-3.5" />
+              <Download className="w-3.5 h-3.5 text-[#94A3B8]" />
               <span>Defaults</span>
             </button>
           )}
 
-          <button 
+          <button
             type="button"
             onClick={() => triggerSheetSync(categories, { manual: true })}
             disabled={sheetSyncStatus === 'syncing' || loading}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-sm disabled:opacity-50 ${
+            className={`px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors duration-150 flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
               sheetSyncStatus === 'error'
-                ? 'bg-rose-500/15 text-rose-300 border-rose-500/30 hover:bg-rose-500/25'
+                ? 'bg-rose-500/15 text-rose-400 border-rose-500/30 hover:bg-rose-500/25'
                 : sheetSyncStatus === 'synced' || (isGoogleSheetSyncConfigured() && lastSheetSync)
-                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25'
-                  : 'bg-sky-500/10 text-sky-300 border-sky-500/30 hover:bg-sky-500/20'
+                  ? 'bg-[#22C55E]/15 text-[#4ADE80] border-[#22C55E]/30 hover:bg-[#22C55E]/25'
+                  : 'bg-[#1A2234] hover:bg-[#232D44] border-[#2A354D] text-[#F8FAFC]'
             }`}
             title={
               isGoogleSheetSyncConfigured()
@@ -736,223 +685,311 @@ export default function ItemsManager() {
             ) : (
               <SiGooglesheets className="w-3.5 h-3.5 text-[#34A853]" />
             )}
-            <span className="hidden md:inline">
-              {sheetSyncStatus === 'syncing' ? 'Syncing' : 'Sync'}
-            </span>
+            <span>{sheetSyncStatus === 'syncing' ? 'Syncing' : 'Sync'}</span>
           </button>
 
-          <button 
+          <button
+            type="button"
             onClick={handleExportCSV}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-bold border border-slate-700/80 transition-all cursor-pointer shadow-sm"
+            className="px-3.5 py-2 rounded-lg bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[#F8FAFC] text-xs font-medium transition-colors duration-150 flex items-center gap-1.5 cursor-pointer"
             title="Export CSV"
           >
-            <BsFiletypeCsv className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="hidden md:inline">CSV</span>
+            <BsFiletypeCsv className="w-3.5 h-3.5 text-[#4ADE80]" />
+            <span>CSV</span>
           </button>
 
-          <button 
+          <button
+            type="button"
             onClick={handleExportPDF}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-bold transition-all cursor-pointer shadow-sm"
+            className="px-3.5 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 text-xs font-medium transition-colors duration-150 flex items-center gap-1.5 cursor-pointer"
             title="Export PDF Price Sheet"
           >
             <BsFiletypePdf className="w-3.5 h-3.5 text-rose-400" />
-            <span className="hidden md:inline">PDF</span>
+            <span>PDF</span>
           </button>
 
-          <button 
+          <button
+            type="button"
             onClick={() => setIsAddingCategory(true)}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black shadow-md shadow-emerald-500/20 transition-all cursor-pointer"
+            className="px-3.5 py-2 rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] text-white text-xs font-semibold transition-colors duration-150 flex items-center gap-1.5 cursor-pointer"
             title="Add Category"
           >
-            <Plus className="w-3.5 h-3.5 stroke-[3]" />
+            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
             <span>Add</span>
           </button>
         </div>
+      </div>
 
+      {/* Filter & Mode Toolbar */}
+      <div className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
+        {/* Left: Services / Resale Items Mode Toggle */}
+        <div className="inline-flex items-center bg-[#0F1521] border border-[#1E293B] p-1 rounded-lg gap-1 shrink-0 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => {
+              setCatalogMode('services');
+              setEditingItem(null);
+              setNewItemMode(null);
+            }}
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors duration-150 cursor-pointer flex items-center gap-1.5 ${
+              catalogMode === 'services'
+                ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#60A5FA]'
+                : 'bg-[#1A2234] border-[#2A354D] text-[#94A3B8] hover:text-[#F8FAFC]'
+            }`}
+          >
+            <span>Services</span>
+            <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
+              catalogMode === 'services'
+                ? 'bg-[#3B82F6]/20 text-[#60A5FA]'
+                : 'bg-[#0F1521] text-[#64748B]'
+            }`}>
+              {servicesItemsCount}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCatalogMode('resale');
+              setEditingItem(null);
+              setNewItemMode(null);
+            }}
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors duration-150 cursor-pointer flex items-center gap-1.5 ${
+              catalogMode === 'resale'
+                ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                : 'bg-[#1A2234] border-[#2A354D] text-[#94A3B8] hover:text-[#F8FAFC]'
+            }`}
+          >
+            <span>Resale Items</span>
+            <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
+              catalogMode === 'resale'
+                ? 'bg-amber-500/20 text-amber-300'
+                : 'bg-[#0F1521] text-[#64748B]'
+            }`}>
+              {resaleItemsCount}
+            </span>
+          </button>
+        </div>
+
+        {/* Right: Search Box */}
+        <div className="relative w-full sm:w-80">
+          <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            placeholder="Search service / item name..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] rounded-lg pl-9 pr-8 py-1.5 text-xs text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none transition-colors duration-150"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#F8FAFC] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Main Split Layout: Category Sidebar + Right Items Container */}
-      <div className="flex-1 flex flex-col md:flex-row gap-3 min-h-0 overflow-hidden">
-        
-        {/* Left: Category Selector & Reordering Drawer */}
-        <div className="w-full md:w-72 shrink-0 bg-[#071326]/90 backdrop-blur-md border border-slate-800/80 rounded-2xl p-3 flex flex-col gap-2 shadow-xl overflow-y-auto custom-scrollbar">
-          
-          <div className="flex items-center justify-between pb-2 border-b border-slate-800/80">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Categories</span>
-            <span className="text-[10px] font-mono font-bold text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded-full border border-sky-500/20">
+      <div className="flex-1 flex flex-col md:flex-row gap-3.5 min-h-0 overflow-hidden">
+
+        {/* Left: Category Selector & Reordering Sidebar */}
+        <div className="w-full md:w-72 shrink-0 bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] overflow-hidden flex flex-col max-h-52 md:max-h-none">
+
+          <div className="px-3.5 py-2.5 bg-[#0F1521] border-b border-[#1E293B] flex items-center justify-between shrink-0">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">Categories</span>
+            <span className="text-[10px] font-mono font-semibold text-[#60A5FA] bg-[#3B82F6]/15 px-2 py-0.5 rounded-full border border-[#3B82F6]/30">
               {categories.length} Total
             </span>
           </div>
 
-          {/* "All Categories" Tab */}
-          <button
-            onClick={() => setSelectedCatId('ALL')}
-            className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer text-left ${
-              selectedCatId === 'ALL'
-                ? 'bg-sky-500 text-slate-950 font-black shadow-md shadow-sky-500/20'
-                : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <Boxes className="w-4 h-4" />
-              <span>All Categories</span>
-            </div>
-            <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
-              selectedCatId === 'ALL' ? 'bg-slate-950/30 text-slate-950' : 'bg-slate-800 text-slate-400'
-            }`}>
-              {totalItemsCount}
-            </span>
-          </button>
+          <div className="p-2.5 flex flex-col gap-1.5 flex-1 overflow-y-auto custom-scrollbar">
+            {/* "All Categories" Tab */}
+            <button
+              type="button"
+              onClick={() => setSelectedCatId('ALL')}
+              className={`flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold border transition-colors duration-150 cursor-pointer text-left shrink-0 ${
+                selectedCatId === 'ALL'
+                  ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#60A5FA]'
+                  : 'bg-[#1A2234] border-[#2A354D] text-[#CBD5E1] hover:text-[#F8FAFC] hover:bg-[#232D44]'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <Boxes className="w-4 h-4" />
+                <span>All Categories</span>
+              </div>
+              <span className={`text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded ${
+                selectedCatId === 'ALL'
+                  ? 'bg-[#3B82F6]/20 text-[#60A5FA]'
+                  : 'bg-[#0F1521] text-[#94A3B8]'
+              }`}>
+                {totalItemsCount}
+              </span>
+            </button>
 
-          {/* Individual Category Tabs */}
-          <div className="space-y-1 flex-1">
-            {categories.map((cat, idx) => {
-              const IconCmp = ICON_MAP[cat.icon] || FcPackage;
-              const isSelected = selectedCatId === cat.id;
-              const itemCount = (cat.items || []).filter(i => catalogMode === 'resale' ? i.itemType === 'resale' : i.itemType !== 'resale').length;
+            {/* Individual Category Tabs */}
+            <div className="space-y-1 flex-1">
+              {categories.map((cat, idx) => {
+                const IconCmp = ICON_MAP[cat.icon] || FcPackage;
+                const isSelected = selectedCatId === cat.id;
+                const itemCount = (cat.items || []).filter(i => catalogMode === 'resale' ? i.itemType === 'resale' : i.itemType !== 'resale').length;
 
-              return (
-                <div
-                  key={cat.id}
-                  className={`group relative flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer border ${
-                    isSelected
-                      ? 'bg-gradient-to-r from-sky-500/20 to-teal-500/10 text-sky-300 border-sky-500/40 font-bold'
-                      : 'border-transparent text-slate-300 hover:bg-slate-800/50 hover:text-white'
-                  }`}
-                  onClick={() => setSelectedCatId(cat.id)}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <IconCmp className="w-4 h-4 shrink-0 drop-shadow" />
-                    <span className="truncate">{cat.category}</span>
-                  </div>
+                return (
+                  <div
+                    key={cat.id}
+                    className={`group relative flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-colors duration-150 cursor-pointer border ${
+                      isSelected
+                        ? 'bg-[#3B82F6]/15 text-[#60A5FA] border-[#3B82F6]/50 font-semibold'
+                        : 'border-transparent text-[#CBD5E1] hover:bg-[#1A2234] hover:border-[#2A354D] hover:text-[#F8FAFC]'
+                    }`}
+                    onClick={() => setSelectedCatId(cat.id)}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <IconCmp className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{cat.category}</span>
+                    </div>
 
-                  <div className="flex items-center gap-1.5">
-                    <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
-                      isSelected ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30' : 'bg-slate-800 text-slate-400'
-                    }`}>
-                      {itemCount}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
+                        isSelected
+                          ? 'bg-[#3B82F6]/20 text-[#60A5FA] border-[#3B82F6]/30'
+                          : 'bg-[#1A2234] text-[#94A3B8] border-[#2A354D]'
+                      }`}>
+                        {itemCount}
+                      </span>
 
-                    {/* Quick Move Category Controls on Hover */}
-                    <div className="hidden group-hover:flex items-center gap-0.5">
-                      <button
-                        onClick={(e) => { e.stopPropagation(); moveCategory(idx, -1); }}
-                        disabled={idx === 0}
-                        className="p-1 rounded hover:bg-slate-700 text-slate-400 hover:text-slate-200 disabled:opacity-20"
-                        title="Move Up"
-                      >
-                        <ArrowUp className="w-3 h-3" />
-                      </button>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); moveCategory(idx, 1); }}
-                        disabled={idx === categories.length - 1}
-                        className="p-1 rounded hover:bg-slate-700 text-slate-400 hover:text-slate-200 disabled:opacity-20"
-                        title="Move Down"
-                      >
-                        <ArrowDown className="w-3 h-3" />
-                      </button>
+                      {/* Quick Move Category Controls on Hover */}
+                      <div className="hidden group-hover:flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); moveCategory(idx, -1); }}
+                          disabled={idx === 0}
+                          className="p-1 rounded hover:bg-[#232D44] text-[#94A3B8] hover:text-[#F8FAFC] disabled:opacity-25 cursor-pointer"
+                          title="Move Up"
+                        >
+                          <ArrowUp className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); moveCategory(idx, 1); }}
+                          disabled={idx === categories.length - 1}
+                          className="p-1 rounded hover:bg-[#232D44] text-[#94A3B8] hover:text-[#F8FAFC] disabled:opacity-25 cursor-pointer"
+                          title="Move Down"
+                        >
+                          <ArrowDown className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
 
           {/* Add Category Button in Sidebar */}
-          <button
-            onClick={() => setIsAddingCategory(true)}
-            className="w-full mt-auto py-2.5 border-2 border-dashed border-slate-700/80 hover:border-emerald-500/40 rounded-xl text-xs font-bold text-slate-400 hover:text-emerald-300 hover:bg-emerald-500/5 transition-all flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Create Category</span>
-          </button>
+          <div className="p-2.5 border-t border-[#1E293B] bg-[#0F1521]/60 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsAddingCategory(true)}
+              className="w-full py-2 border border-dashed border-[#2A354D] hover:border-[#3B82F6]/50 rounded-lg text-xs font-semibold text-[#94A3B8] hover:text-[#60A5FA] hover:bg-[#3B82F6]/10 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Create Category</span>
+            </button>
+          </div>
 
         </div>
 
-        {/* Right: Items Management Area */}
-        <div className="flex-1 bg-slate-900/60 backdrop-blur-md border border-slate-800/80 rounded-2xl p-3 sm:p-4 shadow-xl overflow-y-auto custom-scrollbar flex flex-col space-y-4">
-          
+        {/* Right: Items Management Area (Seamless on #0B0F17 canvas) */}
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col space-y-3.5">
+
           {/* Add Category Inline Modal Card */}
           {isAddingCategory && (
-            <div className="bg-[#071326] border border-emerald-500/30 rounded-2xl p-4 shadow-2xl space-y-3 shrink-0 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+            <div className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] overflow-hidden shrink-0">
+              <div className="px-4 py-3 bg-[#0F1521] border-b border-[#1E293B] flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-emerald-400" />
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-200">Create New Category</h3>
+                  <Sparkles className="w-4 h-4 text-[#60A5FA]" />
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#F8FAFC]">Create New Category</h3>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setIsAddingCategory(false)}
-                  className="p-1 text-slate-400 hover:text-white"
+                  className="p-1 text-[#94A3B8] hover:text-[#F8FAFC] rounded-lg hover:bg-[#1A2234] transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="flex flex-col sm:flex-row gap-2.5">
-                <input
-                  type="text"
-                  placeholder="Category Name (e.g. Graphic Design, Keyboards, Audio...)"
-                  value={newCatName}
-                  onChange={(e) => setNewCatName(e.target.value)}
-                  className="flex-1 bg-[#090d16] border border-slate-700 focus:border-emerald-500 text-slate-100 text-xs px-3 py-2 rounded-xl focus:outline-none"
-                />
-                <button
-                  onClick={handleAddCategory}
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>Save Category</span>
-                </button>
-              </div>
+              <div className="p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <input
+                    type="text"
+                    placeholder="Category Name (e.g. Graphic Design, Keyboards, Audio...)"
+                    value={newCatName}
+                    onChange={(e) => setNewCatName(e.target.value)}
+                    className="flex-1 bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-[#F8FAFC] placeholder:text-[#64748B] text-xs px-3 py-2 rounded-lg focus:outline-none transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCategory}
+                    className="px-4 py-2 bg-[#3B82F6] hover:bg-[#2563EB] text-white font-semibold rounded-lg text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>Save Category</span>
+                  </button>
+                </div>
 
-              {/* Icon Selector */}
-              <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">Choose Icon:</span>
-                {AVAILABLE_ICONS.map(iconName => {
-                  const IconBtn = ICON_MAP[iconName];
-                  const isSelected = newCatIcon === iconName;
-                  return (
-                    <button
-                      key={iconName}
-                      type="button"
-                      onClick={() => setNewCatIcon(iconName)}
-                      className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-emerald-500/20 border-emerald-500'
-                          : 'bg-slate-900 border-slate-800 hover:bg-slate-800'
-                      }`}
-                      title={iconName}
-                    >
-                      <IconBtn className="w-5 h-5 drop-shadow" />
-                    </button>
-                  );
-                })}
+                {/* Icon Selector */}
+                <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                  <span className="text-[11px] font-medium text-[#94A3B8] mr-1">Choose Icon:</span>
+                  {AVAILABLE_ICONS.map(iconName => {
+                    const IconBtn = ICON_MAP[iconName];
+                    const isSelected = newCatIcon === iconName;
+                    return (
+                      <button
+                        key={iconName}
+                        type="button"
+                        onClick={() => setNewCatIcon(iconName)}
+                        className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50'
+                            : 'bg-[#1A2234] border-[#2A354D] hover:bg-[#232D44]'
+                        }`}
+                        title={iconName}
+                      >
+                        <IconBtn className="w-5 h-5" />
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           )}
 
           {/* Drag & Drop Context for Reordering Items */}
           <DragDropContext onDragEnd={handleDragEnd}>
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               {displayedCategories.length === 0 ? (
                 catalogMode === 'resale' && !searchQuery.trim() ? (
-                  <div className="py-16 px-6 text-center flex flex-col items-center justify-center gap-3 text-slate-400">
-                    <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center text-amber-400">
-                      <Package className="w-7 h-7 stroke-[1.5]" />
+                  <div className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] py-16 px-6 text-center flex flex-col items-center justify-center gap-3">
+                    <div className="w-12 h-12 rounded-[12px] bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-300">
+                      <Package className="w-6 h-6 stroke-[1.75]" />
                     </div>
                     <div>
-                      <p className="text-sm font-black text-slate-200 uppercase tracking-wide">Resale Items Catalog is Empty</p>
-                      <p className="text-xs text-slate-400 max-w-md mt-1 leading-relaxed">
-                        You are currently using the <span className="text-emerald-400 font-bold">Expense-Based True Net Profit Model</span> with Services only.
+                      <p className="text-sm font-bold text-[#F8FAFC] tracking-tight">Resale Items Catalog is Empty</p>
+                      <p className="text-xs text-[#94A3B8] max-w-md mt-1 leading-relaxed">
+                        You are currently using the <span className="text-[#4ADE80] font-semibold">Expense-Based True Net Profit Model</span> with Services only.
                         Physical resale products (with per-item Buying Cost) can be added later when you start reselling hardware or accessories.
                       </p>
                     </div>
                   </div>
                 ) : (
-                  <div className="py-20 text-center flex flex-col items-center justify-center gap-2 text-slate-500">
-                    <Tags className="w-10 h-10 text-slate-600 stroke-[1.5]" />
-                    <p className="text-sm font-bold text-slate-300">No products or categories match your query</p>
-                    <p className="text-xs text-slate-500">Clear your search or choose another category.</p>
+                  <div className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] py-16 px-6 text-center flex flex-col items-center justify-center gap-2">
+                    <Tags className="w-9 h-9 text-[#64748B] stroke-[1.5]" />
+                    <p className="text-sm font-semibold text-[#F8FAFC]">No products or categories match your query</p>
+                    <p className="text-xs text-[#64748B]">Clear your search or choose another category.</p>
                   </div>
                 )
               ) : (
@@ -963,28 +1000,30 @@ export default function ItemsManager() {
                   return (
                     <div
                       key={cat.id}
-                      className="bg-[#071326]/80 border border-slate-800/80 rounded-2xl overflow-hidden shadow-lg transition-all"
+                      className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] overflow-hidden"
                     >
-                      
-                      {/* Category Header */}
-                      <div className="px-4 py-3 bg-[#090d16] border-b border-slate-800/80 flex items-center justify-between flex-wrap gap-2">
+
+                      {/* Elevated Category Header */}
+                      <div className="px-4 py-3 bg-[#0F1521] border-b border-[#1E293B] flex items-center justify-between flex-wrap gap-2">
                         {isCatEditing ? (
                           <div className="flex items-center gap-2 flex-1">
                             <input
                               type="text"
                               value={editCatName}
                               onChange={(e) => setEditCatName(e.target.value)}
-                              className="bg-slate-900 border border-sky-500 text-sky-300 font-bold text-xs px-3 py-1.5 rounded-lg outline-none flex-1"
+                              className="bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-[#F8FAFC] font-medium text-xs px-3 py-1.5 rounded-lg outline-none flex-1"
                             />
                             <button
+                              type="button"
                               onClick={() => handleUpdateCategory(cat.id)}
-                              className="p-1.5 bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/40 rounded-lg text-xs font-bold"
+                              className="p-1.5 bg-[#22C55E]/15 text-[#4ADE80] border border-[#22C55E]/30 hover:bg-[#22C55E]/25 rounded-lg text-xs font-semibold cursor-pointer"
                             >
                               <Save className="w-3.5 h-3.5" />
                             </button>
                             <button
+                              type="button"
                               onClick={() => setEditingCategory(null)}
-                              className="p-1.5 bg-slate-800 text-slate-400 hover:bg-slate-700 rounded-lg"
+                              className="p-1.5 bg-[#1A2234] border border-[#2A354D] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#232D44] rounded-lg cursor-pointer"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -992,41 +1031,44 @@ export default function ItemsManager() {
                         ) : (
                           <>
                             <div className="flex items-center gap-2.5">
-                              <div className="p-1.5 rounded-lg bg-slate-800/80 border border-slate-700/60 shadow-sm">
-                                <IconCmp className="w-5 h-5 drop-shadow" />
+                              <div className="p-1.5 rounded-lg bg-[#1A2234] border border-[#2A354D]">
+                                <IconCmp className="w-4 h-4" />
                               </div>
-                              <h3 className="text-xs sm:text-sm font-black text-slate-100 uppercase tracking-wide">
+                              <h3 className="text-xs sm:text-sm font-bold text-[#F8FAFC] tracking-tight">
                                 {cat.category}
                               </h3>
-                              <span className="text-[10px] font-mono font-bold text-slate-400 bg-slate-800/80 border border-slate-700 px-2 py-0.5 rounded-full">
+                              <span className="text-[10px] font-mono font-semibold text-[#94A3B8] bg-[#1A2234] border border-[#2A354D] px-2 py-0.5 rounded-full">
                                 {(cat.items || []).length} items
                               </span>
                             </div>
 
                             <div className="flex items-center gap-1.5">
                               <button
+                                type="button"
                                 onClick={() => setNewItemMode(cat.id)}
-                                className="px-2.5 py-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer"
+                                className="px-2.5 py-1.5 bg-[#3B82F6]/15 hover:bg-[#3B82F6]/25 text-[#60A5FA] border border-[#3B82F6]/30 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                               >
                                 <Plus className="w-3 h-3" />
                                 <span>Add Item</span>
                               </button>
 
                               <button
+                                type="button"
                                 onClick={() => {
                                   setEditingCategory(cat.id);
                                   setEditCatName(cat.category);
                                   setEditCatIcon(cat.icon || 'Package');
                                 }}
-                                className="p-1.5 text-slate-400 hover:text-sky-300 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                                className="p-1.5 text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1A2234] rounded-lg transition-colors cursor-pointer"
                                 title="Edit Category"
                               >
                                 <Edit2 className="w-3.5 h-3.5" />
                               </button>
 
                               <button
+                                type="button"
                                 onClick={() => setCatToDelete(cat.id)}
-                                className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                                className="p-1.5 text-[#94A3B8] hover:text-rose-400 hover:bg-rose-500/15 rounded-lg transition-colors cursor-pointer"
                                 title="Delete Category"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1036,11 +1078,11 @@ export default function ItemsManager() {
                         )}
                       </div>
 
-                      {/* Items List (Droppable) */}
-                      <div className="p-3">
+                      {/* Items Table Body (Droppable) */}
+                      <div>
                         {(cat.items || []).length > 0 && (
-                          <div className="hidden sm:flex items-center justify-between px-3 pb-1.5 mb-1.5 border-b border-slate-800/70 text-[10px] font-black uppercase tracking-wider text-slate-500">
-                            <span className="pl-6">Service / Product</span>
+                          <div className="hidden sm:flex items-center justify-between px-4 py-2 bg-[#0F1521]/60 border-b border-[#1F2A3F] text-[10px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+                            <span className="pl-7">Service / Product</span>
                             <div className="flex items-center gap-4 pr-16">
                               <span className="w-28 text-center">Meta AI Response</span>
                               <span className="w-20 text-right">Price</span>
@@ -1050,7 +1092,7 @@ export default function ItemsManager() {
                         <Droppable droppableId={cat.id}>
                           {(provided) => (
                             <div
-                              className="space-y-1.5"
+                              className="divide-y divide-[#1F2A3F]"
                               {...provided.droppableProps}
                               ref={provided.innerRef}
                             >
@@ -1072,18 +1114,18 @@ export default function ItemsManager() {
                                       <div
                                         ref={providedDrag.innerRef}
                                         {...providedDrag.draggableProps}
-                                        className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${
+                                        className={`flex items-center justify-between px-3 sm:px-4 py-2.5 transition-colors duration-150 ${
                                           snapshot.isDragging
-                                            ? 'bg-slate-800 border-sky-500 shadow-2xl ring-2 ring-sky-500/30 z-50'
-                                            : 'bg-[#090d16]/70 border-slate-800/80 hover:border-slate-700/80 hover:bg-slate-800/30'
+                                            ? 'bg-[#1A2234] border border-[#3B82F6] rounded-lg z-50'
+                                            : 'hover:bg-[#1A2234]/50'
                                         }`}
                                       >
-                                        
+
                                         {/* Drag Handle */}
                                         {!isEditing && (
                                           <div
                                             {...providedDrag.dragHandleProps}
-                                            className="mr-2 text-slate-600 hover:text-slate-300 cursor-grab active:cursor-grabbing p-1"
+                                            className="mr-2.5 text-[#64748B] hover:text-[#CBD5E1] cursor-grab active:cursor-grabbing p-1"
                                             title="Drag to reorder"
                                           >
                                             <GripVertical className="w-4 h-4" />
@@ -1098,15 +1140,15 @@ export default function ItemsManager() {
                                               value={editingName}
                                               onChange={(e) => setEditingName(e.target.value)}
                                               placeholder={isResaleItem ? "Item Name" : "Service Name"}
-                                              className="bg-[#071326] text-xs text-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-700 focus:border-sky-500 outline-none flex-1 min-w-[140px]"
+                                              className="bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-xs text-[#F8FAFC] placeholder:text-[#64748B] px-2.5 py-1.5 rounded-lg outline-none flex-1 min-w-[140px]"
                                             />
-                                            <div className="flex items-center gap-1.5">
+                                            <div className="flex flex-wrap items-center gap-1.5">
                                               <input
                                                 type="number"
                                                 value={editingQty}
                                                 onChange={(e) => setEditingQty(e.target.value)}
                                                 placeholder="Qty"
-                                                className="bg-[#071326] text-xs text-sky-400 font-mono font-bold px-2 py-1.5 rounded-lg border border-slate-700 focus:border-sky-500 outline-none w-16 text-right"
+                                                className="bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-xs text-[#60A5FA] placeholder:text-[#64748B] font-mono font-semibold px-2 py-1.5 rounded-lg outline-none w-16 text-right"
                                               />
                                               {isResaleItem && (
                                                 <input
@@ -1114,7 +1156,7 @@ export default function ItemsManager() {
                                                   value={editingCost}
                                                   onChange={(e) => setEditingCost(e.target.value)}
                                                   placeholder="Buy Cost"
-                                                  className="bg-[#071326] text-xs text-rose-400 font-mono font-bold px-2 py-1.5 rounded-lg border border-slate-700 focus:border-rose-500 outline-none w-20 text-right"
+                                                  className="bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-xs text-rose-400 placeholder:text-[#64748B] font-mono font-semibold px-2 py-1.5 rounded-lg outline-none w-20 text-right"
                                                 />
                                               )}
                                               <input
@@ -1122,7 +1164,7 @@ export default function ItemsManager() {
                                                 value={editingPrice}
                                                 onChange={(e) => setEditingPrice(e.target.value)}
                                                 placeholder="Selling Price"
-                                                className="bg-[#071326] text-xs text-emerald-400 font-mono font-bold px-2 py-1.5 rounded-lg border border-slate-700 focus:border-emerald-500 outline-none w-20 text-right"
+                                                className="bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-xs text-[#4ADE80] placeholder:text-[#64748B] font-mono font-semibold px-2 py-1.5 rounded-lg outline-none w-20 text-right"
                                               />
                                               <MetaAiPillSelector
                                                 value={editingMetaAi}
@@ -1131,18 +1173,18 @@ export default function ItemsManager() {
                                             </div>
                                           </div>
                                         ) : (
-                                          <div className="flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 pr-3">
-                                            <div className="flex items-center gap-2">
-                                              <span className="text-xs font-bold text-slate-200">
+                                          <div className="flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 pr-3 min-w-0">
+                                            <div className="flex items-center gap-2 min-w-0">
+                                              <span className="text-xs font-medium text-[#F8FAFC] truncate">
                                                 {item.name}
                                               </span>
                                             </div>
 
                                             {/* Metrics: Meta AI Pill, Qty, (Resale Cost only), Price */}
-                                            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+                                            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
                                               {/* Meta AI Response Pill */}
                                               <div className="flex items-center gap-1.5">
-                                                <span className="text-[10px] text-slate-500 font-bold sm:hidden">Meta AI:</span>
+                                                <span className="text-[10px] text-[#64748B] font-semibold sm:hidden">Meta AI:</span>
                                                 <MetaAiPillSelector
                                                   value={resolveMetaAiMode(item)}
                                                   onChange={(mode) => handleMetaAiModeChange(cat.id, origIdx, mode)}
@@ -1151,26 +1193,26 @@ export default function ItemsManager() {
 
                                               {/* Qty Pill */}
                                               {item.qty !== undefined && Number(item.qty) > 0 && (
-                                                <span className="text-[10px] font-mono font-bold text-sky-400 bg-sky-500/10 border border-sky-500/20 px-2 py-0.5 rounded-md">
+                                                <span className="text-[10px] font-mono font-semibold bg-[#3B82F6]/15 text-[#60A5FA] border border-[#3B82F6]/30 px-2 py-0.5 rounded-md">
                                                   Qty: {Number(item.qty)}
                                                 </span>
                                               )}
 
                                               {/* Cost Pill (Resale Items Only) */}
                                               {isResaleItem && costVal > 0 && (
-                                                <span className="text-[10px] font-mono text-slate-400 bg-slate-900 border border-slate-800 px-2 py-0.5 rounded-md">
-                                                  Cost: <strong className="text-slate-300">Rs {costVal.toFixed(2)}</strong>
+                                                <span className="text-[10px] font-mono text-[#94A3B8] bg-[#1A2234] border border-[#2A354D] px-2 py-0.5 rounded-md">
+                                                  Cost: <strong className="text-[#CBD5E1]">Rs {costVal.toFixed(2)}</strong>
                                                 </span>
                                               )}
 
                                               {/* Selling Price Pill */}
-                                              <span className="text-xs font-mono font-black text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-lg min-w-[78px] text-right">
+                                              <span className="text-xs font-mono font-semibold bg-[#22C55E]/15 text-[#4ADE80] border border-[#22C55E]/30 px-2.5 py-0.5 rounded-md min-w-[82px] text-right">
                                                 Rs {priceVal.toFixed(2)}
                                               </span>
 
                                               {/* Margin/Profit Badge (Resale Items Only) */}
                                               {isResaleItem && costVal > 0 && priceVal > costVal && (
-                                                <span className="text-[10px] font-mono font-bold text-teal-300 bg-teal-500/10 border border-teal-500/20 px-1.5 py-0.5 rounded hidden sm:inline-block">
+                                                <span className="text-[10px] font-mono font-semibold bg-[#22C55E]/15 text-[#4ADE80] border border-[#22C55E]/30 px-1.5 py-0.5 rounded-md hidden sm:inline-block">
                                                   +Rs {profitVal.toFixed(2)}
                                                 </span>
                                               )}
@@ -1179,19 +1221,21 @@ export default function ItemsManager() {
                                         )}
 
                                         {/* Row Actions */}
-                                        <div className="flex items-center gap-1">
+                                        <div className="flex items-center gap-1 shrink-0">
                                           {isEditing ? (
                                             <>
                                               <button
+                                                type="button"
                                                 onClick={() => handleEditSave(cat.id)}
-                                                className="p-1.5 text-emerald-400 hover:bg-emerald-500/20 rounded-lg transition-colors cursor-pointer"
+                                                className="p-1.5 text-[#4ADE80] hover:bg-[#22C55E]/15 rounded-lg transition-colors cursor-pointer"
                                                 title="Save Changes"
                                               >
                                                 <Save className="w-3.5 h-3.5" />
                                               </button>
                                               <button
+                                                type="button"
                                                 onClick={() => setEditingItem(null)}
-                                                className="p-1.5 text-slate-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                                                className="p-1.5 text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1A2234] rounded-lg transition-colors cursor-pointer"
                                                 title="Cancel"
                                               >
                                                 <X className="w-3.5 h-3.5" />
@@ -1200,6 +1244,7 @@ export default function ItemsManager() {
                                           ) : (
                                             <>
                                               <button
+                                                type="button"
                                                 onClick={() => {
                                                   setEditingItem({ catId: cat.id, itemIndex: origIdx, item });
                                                   setEditingName(item.name);
@@ -1208,14 +1253,15 @@ export default function ItemsManager() {
                                                   setEditingQty(item.qty !== undefined ? item.qty : "");
                                                   setEditingMetaAi(resolveMetaAiMode(item));
                                                 }}
-                                                className="p-1.5 text-slate-400 hover:text-sky-300 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                                                className="p-1.5 text-[#94A3B8] hover:text-[#60A5FA] hover:bg-[#1A2234] rounded-lg transition-colors cursor-pointer"
                                                 title="Edit Item"
                                               >
                                                 <Edit2 className="w-3.5 h-3.5" />
                                               </button>
                                               <button
+                                                type="button"
                                                 onClick={() => handleDeleteItem(cat.id, origIdx)}
-                                                className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                                                className="p-1.5 text-[#94A3B8] hover:text-rose-400 hover:bg-rose-500/15 rounded-lg transition-colors cursor-pointer"
                                                 title="Delete Item"
                                               >
                                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1235,67 +1281,72 @@ export default function ItemsManager() {
                         </Droppable>
 
                         {/* Inline Add Item Bar */}
-                        {newItemMode === cat.id ? (
-                          <div className="mt-2.5 p-3 rounded-xl bg-[#090d16] border border-emerald-500/30 flex flex-col sm:flex-row items-center gap-2 animate-in fade-in duration-200">
-                            <input
-                              type="text"
-                              placeholder={catalogMode === 'resale' ? "New Resale Item Name..." : "New Service Name..."}
-                              value={newItemName}
-                              onChange={(e) => setNewItemName(e.target.value)}
-                              className="bg-[#071326] text-xs text-slate-100 px-3 py-1.5 rounded-lg border border-slate-700 focus:border-emerald-500 outline-none flex-1 w-full sm:w-auto"
-                            />
-                            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                        <div className="px-4 py-2.5 bg-[#0F1521]/40 border-t border-[#1F2A3F]">
+                          {newItemMode === cat.id ? (
+                            <div className="p-2.5 rounded-lg bg-[#0F1521] border border-[#1E293B] flex flex-col sm:flex-row items-center gap-2">
                               <input
-                                type="number"
-                                placeholder="Qty"
-                                value={newItemQty}
-                                onChange={(e) => setNewItemQty(e.target.value)}
-                                className="bg-[#071326] text-xs text-sky-400 font-mono font-bold px-2 py-1.5 rounded-lg border border-slate-700 focus:border-sky-500 outline-none w-16 text-right"
+                                type="text"
+                                placeholder={catalogMode === 'resale' ? "New Resale Item Name..." : "New Service Name..."}
+                                value={newItemName}
+                                onChange={(e) => setNewItemName(e.target.value)}
+                                className="bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-xs text-[#F8FAFC] placeholder:text-[#64748B] px-3 py-1.5 rounded-lg outline-none flex-1 w-full sm:w-auto"
                               />
-                              {catalogMode === 'resale' && (
+                              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
                                 <input
                                   type="number"
-                                  placeholder="Cost (Rs)"
-                                  value={newItemCost}
-                                  onChange={(e) => setNewItemCost(e.target.value)}
-                                  className="bg-[#071326] text-xs text-rose-400 font-mono font-bold px-2 py-1.5 rounded-lg border border-slate-700 focus:border-rose-500 outline-none w-20 text-right"
+                                  placeholder="Qty"
+                                  value={newItemQty}
+                                  onChange={(e) => setNewItemQty(e.target.value)}
+                                  className="bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-xs text-[#60A5FA] placeholder:text-[#64748B] font-mono font-semibold px-2 py-1.5 rounded-lg outline-none w-16 text-right"
                                 />
-                              )}
-                              <input
-                                type="number"
-                                placeholder="Price (Rs)"
-                                value={newItemPrice}
-                                onChange={(e) => setNewItemPrice(e.target.value)}
-                                className="bg-[#071326] text-xs text-emerald-400 font-mono font-bold px-2 py-1.5 rounded-lg border border-slate-700 focus:border-emerald-500 outline-none w-20 text-right"
-                              />
-                              <MetaAiPillSelector
-                                value={newItemMetaAi}
-                                onChange={setNewItemMetaAi}
-                              />
-                              <button
-                                onClick={() => handleAddNewItem(cat.id)}
-                                className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-lg text-xs flex items-center gap-1 cursor-pointer"
-                              >
-                                <Save className="w-3.5 h-3.5" />
-                                <span>Save</span>
-                              </button>
-                              <button
-                                onClick={() => setNewItemMode(null)}
-                                className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded-lg cursor-pointer"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
+                                {catalogMode === 'resale' && (
+                                  <input
+                                    type="number"
+                                    placeholder="Cost (Rs)"
+                                    value={newItemCost}
+                                    onChange={(e) => setNewItemCost(e.target.value)}
+                                    className="bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-xs text-rose-400 placeholder:text-[#64748B] font-mono font-semibold px-2 py-1.5 rounded-lg outline-none w-20 text-right"
+                                  />
+                                )}
+                                <input
+                                  type="number"
+                                  placeholder="Price (Rs)"
+                                  value={newItemPrice}
+                                  onChange={(e) => setNewItemPrice(e.target.value)}
+                                  className="bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-xs text-[#4ADE80] placeholder:text-[#64748B] font-mono font-semibold px-2 py-1.5 rounded-lg outline-none w-20 text-right"
+                                />
+                                <MetaAiPillSelector
+                                  value={newItemMetaAi}
+                                  onChange={setNewItemMetaAi}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleAddNewItem(cat.id)}
+                                  className="px-3 py-1.5 bg-[#3B82F6] hover:bg-[#2563EB] text-white font-semibold rounded-lg text-xs flex items-center gap-1 cursor-pointer transition-colors"
+                                >
+                                  <Save className="w-3.5 h-3.5" />
+                                  <span>Save</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setNewItemMode(null)}
+                                  className="p-1.5 bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[#94A3B8] hover:text-[#F8FAFC] rounded-lg cursor-pointer transition-colors"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </div>
-                          </div>
-                        ) : (
-                          <button
-                            onClick={() => setNewItemMode(cat.id)}
-                            className="w-full mt-2 py-2 border border-dashed border-slate-800 hover:border-emerald-500/30 rounded-xl text-xs font-semibold text-slate-400 hover:text-emerald-300 hover:bg-emerald-500/5 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>Add {catalogMode === 'resale' ? 'Resale Item' : 'Service'} to {cat.category}</span>
-                          </button>
-                        )}
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setNewItemMode(cat.id)}
+                              className="w-full py-2 border border-dashed border-[#2A354D] hover:border-[#3B82F6]/50 rounded-lg text-xs font-medium text-[#94A3B8] hover:text-[#60A5FA] hover:bg-[#3B82F6]/10 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>Add {catalogMode === 'resale' ? 'Resale Item' : 'Service'} to {cat.category}</span>
+                            </button>
+                          )}
+                        </div>
 
                       </div>
 

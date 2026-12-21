@@ -2,9 +2,9 @@
  * Centralized Application Version Configuration
  * Update this file whenever releasing updates or patches.
  */
-export const APP_VERSION = '2.8.0';
-export const APP_SYSTEM_NAME = 'DESH Digital Hub v2.8.0';
-export const APP_BUILD_DATE = '2026-12-18';
+export const APP_VERSION = '3.0.0';
+export const APP_SYSTEM_NAME = 'DESH Digital Hub v3.0.0';
+export const APP_BUILD_DATE = '2026-12-21';
 
 export const VERSION_INFO = {
   version: APP_VERSION,

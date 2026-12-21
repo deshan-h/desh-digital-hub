@@ -25,7 +25,8 @@ function CalendarGrid({
   selectedStart,
   selectedEnd,
   onSelectDate,
-  markedDateKeys
+  markedDateKeys,
+  variant = 'rose'
 }) {
   const monthStart = startOfMonth(viewMonth);
   const monthEnd = endOfMonth(viewMonth);
@@ -33,6 +34,7 @@ function CalendarGrid({
   const gridEnd = endOfWeek(monthEnd, { weekStartsOn: 1 });
   const days = eachDayOfInterval({ start: gridStart, end: gridEnd });
   const today = new Date();
+  const isObsidian = variant === 'obsidian';
 
   return (
     <div className="select-none">
@@ -41,18 +43,26 @@ function CalendarGrid({
         <button
           type="button"
           onClick={() => setViewMonth((prev) => subMonths(prev, 1))}
-          className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 transition-colors cursor-pointer"
+          className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+            isObsidian
+              ? 'bg-[#1A2234] hover:bg-[#232D44] text-[#94A3B8] hover:text-[#F8FAFC] border-[#2A354D]'
+              : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border-slate-800'
+          }`}
           title="Previous Month"
         >
           <ChevronLeft className="w-3.5 h-3.5" />
         </button>
-        <span className="text-xs font-black text-slate-100 tracking-wide">
+        <span className="text-xs font-bold text-[#F8FAFC] tracking-wide">
           {format(viewMonth, 'MMMM yyyy')}
         </span>
         <button
           type="button"
           onClick={() => setViewMonth((prev) => addMonths(prev, 1))}
-          className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 transition-colors cursor-pointer"
+          className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+            isObsidian
+              ? 'bg-[#1A2234] hover:bg-[#232D44] text-[#94A3B8] hover:text-[#F8FAFC] border-[#2A354D]'
+              : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border-slate-800'
+          }`}
           title="Next Month"
         >
           <ChevronRight className="w-3.5 h-3.5" />
@@ -93,13 +103,21 @@ function CalendarGrid({
               onClick={() => onSelectDate(day)}
               className={`relative h-8 rounded-lg text-[11px] font-mono font-bold transition-all flex flex-col items-center justify-center cursor-pointer ${
                 isSelected
-                  ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30 font-black'
+                  ? isObsidian
+                    ? 'bg-[#3B82F6] text-white font-semibold'
+                    : 'bg-rose-500 text-white shadow-md shadow-rose-500/30 font-black'
                   : inRange
-                    ? 'bg-rose-500/20 text-rose-200 border border-rose-500/30'
+                    ? isObsidian
+                      ? 'bg-[#3B82F6]/20 text-[#93C5FD] border border-[#3B82F6]/30'
+                      : 'bg-rose-500/20 text-rose-200 border border-rose-500/30'
                     : isToday
-                      ? 'bg-sky-500/15 text-sky-300 border border-sky-500/40'
+                      ? isObsidian
+                        ? 'bg-[#3B82F6]/15 text-[#60A5FA] border border-[#3B82F6]/40'
+                        : 'bg-sky-500/15 text-sky-300 border border-sky-500/40'
                       : inCurrentMonth
-                        ? 'text-slate-200 hover:bg-slate-800/80 hover:text-white'
+                        ? isObsidian
+                          ? 'text-[#E2E8F0] hover:bg-[#1A2234] hover:text-white'
+                          : 'text-slate-200 hover:bg-slate-800/80 hover:text-white'
                         : 'text-slate-600 hover:bg-slate-900/60'
               }`}
             >
@@ -107,7 +125,7 @@ function CalendarGrid({
               {hasMarker && (
                 <span
                   className={`w-1 h-1 rounded-full mt-0.5 ${
-                    isSelected ? 'bg-white' : 'bg-rose-400'
+                    isSelected ? 'bg-white' : isObsidian ? 'bg-[#3B82F6]' : 'bg-rose-400'
                   }`}
                 />
               )}
@@ -134,8 +152,10 @@ export function PeriodCalendarDropdown({
   onPrevMonth,
   onNextMonth,
   triggerLabel,
-  markedDateKeys
+  markedDateKeys,
+  variant = 'rose'
 }) {
+  const isObsidian = variant === 'obsidian';
   const [isOpen, setIsOpen] = useState(false);
   const [pickMode, setPickMode] = useState('day'); // 'day' | 'range'
   const [viewMonth, setViewMonth] = useState(() => currentSelectedMonth || new Date());
@@ -199,11 +219,17 @@ export function PeriodCalendarDropdown({
 
   return (
     <div ref={containerRef} className="relative">
-      <div className="flex items-center bg-[#090d16] border border-slate-800/90 rounded-xl p-0.5 shadow-inner">
+      <div className={`flex items-center rounded-lg p-0.5 border ${
+        isObsidian
+          ? 'bg-[#1A2234] border-[#2A354D]'
+          : 'bg-[#090d16] border-slate-800/90 rounded-xl shadow-inner'
+      }`}>
         <button
           type="button"
           onClick={onPrevMonth}
-          className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+          className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+            isObsidian ? 'hover:bg-[#232D44] text-[#94A3B8] hover:text-[#F8FAFC]' : 'hover:bg-slate-800 text-slate-400 hover:text-slate-200'
+          }`}
           title="Previous Month"
         >
           <ChevronLeft className="w-3.5 h-3.5" />
@@ -212,17 +238,23 @@ export function PeriodCalendarDropdown({
         <button
           type="button"
           onClick={handleToggle}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-slate-800/70 text-xs font-bold text-slate-200 transition-colors cursor-pointer"
+          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+            isObsidian ? 'hover:bg-[#232D44] text-[#F8FAFC]' : 'hover:bg-slate-800/70 font-bold text-slate-200'
+          }`}
         >
-          <Calendar className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+          <Calendar className={`w-3.5 h-3.5 shrink-0 ${isObsidian ? 'text-[#3B82F6]' : 'text-rose-400'}`} />
           <span className="whitespace-nowrap">{triggerLabel}</span>
-          <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isOpen ? 'rotate-180 text-rose-400' : ''}`} />
+          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${
+            isOpen ? (isObsidian ? 'rotate-180 text-[#3B82F6]' : 'rotate-180 text-rose-400') : (isObsidian ? 'text-[#94A3B8]' : 'text-slate-400')
+          }`} />
         </button>
 
         <button
           type="button"
           onClick={onNextMonth}
-          className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+          className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+            isObsidian ? 'hover:bg-[#232D44] text-[#94A3B8] hover:text-[#F8FAFC]' : 'hover:bg-slate-800 text-slate-400 hover:text-slate-200'
+          }`}
           title="Next Month"
         >
           <ChevronRight className="w-3.5 h-3.5" />
@@ -230,11 +262,17 @@ export function PeriodCalendarDropdown({
       </div>
 
       {isOpen && (
-        <div className="absolute left-0 top-full mt-2 w-[310px] sm:w-[420px] bg-[#071326] border border-slate-700/90 rounded-2xl shadow-2xl p-3 z-50 animate-in fade-in duration-150">
+        <div className={`absolute left-0 top-full mt-2 w-[310px] sm:w-[420px] rounded-xl shadow-2xl p-3 z-50 border ${
+          isObsidian
+            ? 'bg-[#141B2A] border-[#2A354D]'
+            : 'bg-[#071326] border-slate-700/90 rounded-2xl'
+        }`}>
           <div className="flex flex-col sm:flex-row gap-3">
             {/* Quick Presets Column */}
-            <div className="sm:w-36 shrink-0 flex sm:flex-col gap-1 flex-wrap sm:border-r border-slate-800/80 sm:pr-2.5 pb-2 sm:pb-0 border-b sm:border-b-0">
-              <span className="text-[9px] font-black uppercase tracking-wider text-slate-500 px-2 pb-1 hidden sm:block">
+            <div className={`sm:w-36 shrink-0 flex sm:flex-col gap-1 flex-wrap sm:border-r sm:pr-2.5 pb-2 sm:pb-0 border-b sm:border-b-0 ${
+              isObsidian ? 'border-[#1F2A3F]' : 'border-slate-800/80'
+            }`}>
+              <span className="text-[9px] font-semibold uppercase tracking-wider text-[#64748B] px-2 pb-1 hidden sm:block">
                 Quick Filter
               </span>
               {presets.map((p) => (
@@ -245,10 +283,10 @@ export function PeriodCalendarDropdown({
                     onSelectPreset(p.key);
                     setIsOpen(false);
                   }}
-                  className={`text-left px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                  className={`text-left px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
                     monthFilterType === p.key
-                      ? 'bg-rose-500 text-white shadow-sm'
-                      : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
+                      ? (isObsidian ? 'bg-[#3B82F6] text-white font-semibold' : 'bg-rose-500 text-white shadow-sm font-bold')
+                      : (isObsidian ? 'text-[#CBD5E1] hover:bg-[#1A2234] hover:text-[#F8FAFC]' : 'text-slate-300 hover:bg-slate-800/70 hover:text-white font-bold')
                   }`}
                 >
                   {p.label}
@@ -259,16 +297,22 @@ export function PeriodCalendarDropdown({
             {/* Interactive System Calendar Column */}
             <div className="flex-1 min-w-0">
               {/* Day / Range Mode Switcher */}
-              <div className="flex items-center justify-between gap-2 mb-2.5 pb-2 border-b border-slate-800/80">
-                <div className="flex bg-[#090d16] p-0.5 rounded-lg border border-slate-800">
+              <div className={`flex items-center justify-between gap-2 mb-2.5 pb-2 border-b ${
+                isObsidian ? 'border-[#1F2A3F]' : 'border-slate-800/80'
+              }`}>
+                <div className={`flex p-0.5 rounded-lg border ${
+                  isObsidian ? 'bg-[#0B0F17] border-[#1F2A3F]' : 'bg-[#090d16] border-slate-800'
+                }`}>
                   <button
                     type="button"
                     onClick={() => {
                       setPickMode('day');
                       setPendingRangeStart(null);
                     }}
-                    className={`px-2 py-0.5 text-[10px] font-bold rounded-md transition-colors cursor-pointer ${
-                      pickMode === 'day' ? 'bg-rose-500 text-white' : 'text-slate-400 hover:text-white'
+                    className={`px-2 py-0.5 text-[10px] font-semibold rounded-md transition-colors cursor-pointer ${
+                      pickMode === 'day'
+                        ? (isObsidian ? 'bg-[#3B82F6] text-white' : 'bg-rose-500 text-white')
+                        : 'text-[#94A3B8] hover:text-[#F8FAFC]'
                     }`}
                   >
                     Single Day
@@ -279,8 +323,10 @@ export function PeriodCalendarDropdown({
                       setPickMode('range');
                       setPendingRangeStart(null);
                     }}
-                    className={`px-2 py-0.5 text-[10px] font-bold rounded-md transition-colors cursor-pointer ${
-                      pickMode === 'range' ? 'bg-rose-500 text-white' : 'text-slate-400 hover:text-white'
+                    className={`px-2 py-0.5 text-[10px] font-semibold rounded-md transition-colors cursor-pointer ${
+                      pickMode === 'range'
+                        ? (isObsidian ? 'bg-[#3B82F6] text-white' : 'bg-rose-500 text-white')
+                        : 'text-[#94A3B8] hover:text-[#F8FAFC]'
                     }`}
                   >
                     Date Range
@@ -293,7 +339,11 @@ export function PeriodCalendarDropdown({
                     onSelectMonth(viewMonth);
                     setIsOpen(false);
                   }}
-                  className="text-[10px] font-bold text-sky-400 hover:text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 px-2 py-1 rounded-lg border border-sky-500/25 transition-colors cursor-pointer"
+                  className={`text-[10px] font-semibold px-2 py-1 rounded-lg border transition-colors cursor-pointer ${
+                    isObsidian
+                      ? 'text-[#60A5FA] hover:text-[#93C5FD] bg-[#3B82F6]/10 hover:bg-[#3B82F6]/20 border-[#3B82F6]/30'
+                      : 'text-sky-400 hover:text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border-sky-500/25'
+                  }`}
                 >
                   Full Month
                 </button>
@@ -314,12 +364,15 @@ export function PeriodCalendarDropdown({
                 selectedEnd={activeEnd}
                 onSelectDate={handleDayClick}
                 markedDateKeys={markedDateKeys}
+                variant={variant}
               />
 
               {/* Footer Shortcut */}
-              <div className="mt-2.5 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
+              <div className={`mt-2.5 pt-2 border-t flex items-center justify-between text-[10px] text-[#94A3B8] ${
+                isObsidian ? 'border-[#1F2A3F]' : 'border-slate-800/80'
+              }`}>
                 <span className="flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+                  <span className={`w-1.5 h-1.5 rounded-full ${isObsidian ? 'bg-[#3B82F6]' : 'bg-rose-400'}`}></span>
                   <span>Has expenses</span>
                 </span>
                 <button
@@ -330,7 +383,7 @@ export function PeriodCalendarDropdown({
                     onSelectSingleDay(now);
                     setIsOpen(false);
                   }}
-                  className="font-bold text-rose-400 hover:text-rose-300 cursor-pointer"
+                  className={`font-semibold cursor-pointer ${isObsidian ? 'text-[#60A5FA] hover:text-[#93C5FD]' : 'text-rose-400 hover:text-rose-300'}`}
                 >
                   Jump to Today
                 </button>
@@ -346,12 +399,18 @@ export function PeriodCalendarDropdown({
 /**
  * Single-Date Dark Calendar Picker (replaces native browser date input)
  */
-export function SingleDateCalendarPicker({ value, onChange }) {
+export function SingleDateCalendarPicker({
+  value,
+  onChange,
+  variant = 'rose',
+  popupPosition = 'bottom'
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const parsedDate = value ? new Date(`${value}T00:00:00`) : new Date();
   const safeDate = isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
   const [viewMonth, setViewMonth] = useState(safeDate);
   const containerRef = useRef(null);
+  const isObsidian = variant === 'obsidian';
 
   useEffect(() => {
     const handleOutside = (e) => {
@@ -363,6 +422,13 @@ export function SingleDateCalendarPicker({ value, onChange }) {
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
+  const pickOffsetDays = (days) => {
+    const target = new Date();
+    target.setDate(target.getDate() + days);
+    onChange(format(target, 'yyyy-MM-dd'));
+    setIsOpen(false);
+  };
+
   return (
     <div ref={containerRef} className="relative">
       <button
@@ -371,39 +437,82 @@ export function SingleDateCalendarPicker({ value, onChange }) {
           setViewMonth(safeDate);
           setIsOpen((prev) => !prev);
         }}
-        className="w-full bg-[#090d16] border border-slate-700 hover:border-rose-500/70 focus:border-rose-500 text-slate-200 text-xs px-3 py-2 rounded-xl focus:outline-none font-mono flex items-center justify-between gap-2 cursor-pointer transition-colors"
+        className={`w-full text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors duration-150 focus:outline-none ${
+          isObsidian
+            ? 'bg-[#1A2234] border border-[#2A354D] hover:border-[#3B82F6]/60 focus:border-[#3B82F6] text-[#F8FAFC] px-3 py-1.5 rounded-lg'
+            : 'bg-[#090d16] border border-slate-700 hover:border-rose-500/70 focus:border-rose-500 text-slate-200 px-3 py-2 rounded-xl font-mono'
+        }`}
       >
         <span className="flex items-center gap-2">
-          <Calendar className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+          <Calendar className={`w-3.5 h-3.5 shrink-0 ${isObsidian ? 'text-[#60A5FA]' : 'text-rose-400'}`} />
           <span>{format(safeDate, 'dd MMM yyyy')}</span>
         </span>
-        <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isOpen ? 'rotate-180 text-rose-400' : ''}`} />
+        <ChevronDown
+          className={`w-3.5 h-3.5 transition-transform ${
+            isOpen
+              ? `rotate-180 ${isObsidian ? 'text-[#60A5FA]' : 'text-rose-400'}`
+              : 'text-[#94A3B8]'
+          }`}
+        />
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-full mt-2 w-[268px] bg-[#071326] border border-slate-700/90 rounded-2xl shadow-2xl p-3 z-50 animate-in fade-in duration-150">
+        <div
+          className={`absolute right-0 ${
+            popupPosition === 'top' ? 'bottom-full mb-2' : 'top-full mt-2'
+          } w-[272px] p-3 z-50 shadow-2xl animate-in fade-in duration-150 ${
+            isObsidian
+              ? 'bg-[#141B2A] border border-[#2A354D] rounded-[12px]'
+              : 'bg-[#071326] border border-slate-700/90 rounded-2xl'
+          }`}
+        >
           <CalendarGrid
             viewMonth={viewMonth}
             setViewMonth={setViewMonth}
             selectedStart={safeDate}
             selectedEnd={null}
+            variant={variant}
             onSelectDate={(day) => {
               onChange(format(day, 'yyyy-MM-dd'));
               setIsOpen(false);
             }}
           />
-          <div className="mt-2 pt-2 border-t border-slate-800/80 flex justify-end">
-            <button
-              type="button"
-              onClick={() => {
-                const now = new Date();
-                onChange(format(now, 'yyyy-MM-dd'));
-                setIsOpen(false);
-              }}
-              className="text-[10px] font-bold text-rose-400 hover:text-rose-300 cursor-pointer"
-            >
-              Today ({format(new Date(), 'dd MMM')})
-            </button>
+          <div className="mt-2.5 pt-2 border-t border-[#1E293B] flex items-center justify-between gap-1.5">
+            {isObsidian ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => pickOffsetDays(0)}
+                  className="px-2 py-1 rounded bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[10px] font-medium text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
+                >
+                  Today
+                </button>
+                <button
+                  type="button"
+                  onClick={() => pickOffsetDays(3)}
+                  className="px-2 py-1 rounded bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[10px] font-medium text-[#60A5FA] cursor-pointer"
+                >
+                  +3 Days
+                </button>
+                <button
+                  type="button"
+                  onClick={() => pickOffsetDays(7)}
+                  className="px-2 py-1 rounded bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[10px] font-medium text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
+                >
+                  +1 Week
+                </button>
+              </>
+            ) : (
+              <div className="w-full flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => pickOffsetDays(0)}
+                  className="text-[10px] font-bold text-rose-400 hover:text-rose-300 cursor-pointer"
+                >
+                  Today ({format(new Date(), 'dd MMM')})
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

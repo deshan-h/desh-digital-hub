@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { settingsService } from '../../services/supabaseService';
 import { 
@@ -107,9 +107,9 @@ export default function BannerCarousel() {
 
   if (loading) {
     return (
-      <div className="w-full h-[320px] sm:h-[360px] rounded-2xl bg-slate-900/80 border border-slate-800 animate-pulse flex items-center justify-center">
-        <div className="flex items-center gap-2 text-slate-500 text-sm">
-          <Layers className="w-5 h-5 animate-spin text-cyan-500" />
+      <div className="w-full h-[320px] sm:h-[360px] rounded-2xl bg-[#141B2A] border border-[#1F2A3F] animate-pulse flex items-center justify-center">
+        <div className="flex items-center gap-2 text-[#94A3B8] text-sm">
+          <Layers className="w-5 h-5 animate-spin text-[#3B82F6]" />
           <span>Loading banners...</span>
         </div>
       </div>
@@ -153,11 +153,8 @@ export default function BannerCarousel() {
       onTouchStart={() => setIsPaused(true)}
       onTouchEnd={() => setIsPaused(false)}
     >
-      {/* Ambient Neon Glow behind the Carousel */}
-      <div className="absolute -inset-1.5 bg-gradient-to-r from-cyan-500 via-blue-500 to-emerald-500 rounded-3xl blur-xl opacity-30 group-hover:opacity-60 transition duration-700 pointer-events-none animate-gradient-x"></div>
-
       {/* Main Carousel Container - Fixed 1:1 Aspect Ratio (Square) */}
-      <div className="relative w-full max-w-[380px] sm:max-w-[430px] lg:max-w-[460px] aspect-square mx-auto rounded-3xl overflow-hidden bg-slate-950 border border-white/10 shadow-2xl">
+      <div className="relative w-full max-w-[380px] sm:max-w-[430px] lg:max-w-[460px] aspect-square mx-auto rounded-2xl overflow-hidden bg-[#141B2A] border border-[#1F2A3F] shadow-xl">
         <AnimatePresence initial={false} custom={direction} mode="wait">
           <motion.div
             key={currentBanner.id || currentIndex}
@@ -257,7 +254,7 @@ export default function BannerCarousel() {
 
                 {/* Scrim Overlay */}
                 <div className={`absolute inset-0 pointer-events-none transition-opacity ${
-                  currentBanner.title ? 'bg-gradient-to-t from-slate-950/90 via-slate-950/40 to-transparent' : 'bg-gradient-to-t from-slate-950/60 via-transparent to-transparent'
+                  currentBanner.title ? 'bg-gradient-to-t from-[#0B0F17]/95 via-[#0B0F17]/40 to-transparent' : 'bg-gradient-to-t from-[#0B0F17]/60 via-transparent to-transparent'
                 }`} />
 
                 {/* Content Overlay */}
@@ -265,15 +262,15 @@ export default function BannerCarousel() {
                   {/* Top Badge & Counter */}
                   <div className="flex items-center justify-between gap-2 pointer-events-auto">
                     {currentBanner.badge ? (
-                      <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/80 backdrop-blur-md border border-cyan-500/40 text-cyan-300 shadow-lg">
-                        <Sparkles className="w-3 h-3 text-cyan-400 animate-pulse" />
-                        <span className="text-[10px] sm:text-xs font-black tracking-widest uppercase">
+                      <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#141B2A]/95 border border-[#1F2A3F] text-[#22D3EE]">
+                        <Sparkles className="w-3 h-3 text-[#22D3EE]" />
+                        <span className="text-[10px] sm:text-xs font-bold tracking-widest uppercase">
                           {currentBanner.badge}
                         </span>
                       </div>
                     ) : <div />}
 
-                    <div className="px-2.5 py-0.5 rounded-full bg-slate-950/80 backdrop-blur-md border border-slate-700/60 text-[10px] font-mono text-slate-300">
+                    <div className="px-2.5 py-0.5 rounded-full bg-[#0B0F17]/90 border border-[#1E293B] text-[10px] font-mono tabular-nums text-[#94A3B8]">
                       {currentIndex + 1} / {banners.length}
                     </div>
                   </div>
@@ -281,12 +278,12 @@ export default function BannerCarousel() {
                   {/* Bottom Information */}
                   {currentBanner.title && (
                     <div className="space-y-1.5 pointer-events-auto">
-                      <h3 className="text-lg sm:text-xl md:text-2xl font-black text-white tracking-tight leading-snug drop-shadow-md">
+                      <h3 className="text-lg sm:text-xl md:text-2xl font-bold text-[#F8FAFC] tracking-tight leading-snug">
                         {currentBanner.title}
                       </h3>
 
                       {currentBanner.subtitle && (
-                        <p className="text-xs sm:text-sm text-slate-300 line-clamp-2 leading-relaxed drop-shadow max-w-[95%]">
+                        <p className="text-xs sm:text-sm text-[#94A3B8] line-clamp-2 leading-relaxed max-w-[95%]">
                           {currentBanner.subtitle}
                         </p>
                       )}
@@ -303,7 +300,7 @@ export default function BannerCarousel() {
           <button
             onClick={handlePrev}
             aria-label="Previous Slide"
-            className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-slate-950/60 hover:bg-slate-900/90 text-white border border-white/20 backdrop-blur-md flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300 hover:scale-110 hover:border-cyan-400 shadow-lg cursor-pointer"
+            className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-[#141B2A]/90 hover:bg-[#3B82F6] text-[#F8FAFC] border border-[#2A354D] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-200 cursor-pointer"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
@@ -314,7 +311,7 @@ export default function BannerCarousel() {
           <button
             onClick={handleNext}
             aria-label="Next Slide"
-            className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-slate-950/60 hover:bg-slate-900/90 text-white border border-white/20 backdrop-blur-md flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300 hover:scale-110 hover:border-cyan-400 shadow-lg cursor-pointer"
+            className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-[#141B2A]/90 hover:bg-[#3B82F6] text-[#F8FAFC] border border-[#2A354D] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-200 cursor-pointer"
           >
             <ChevronRight className="w-5 h-5" />
           </button>
@@ -322,16 +319,16 @@ export default function BannerCarousel() {
 
         {/* Bottom Indicator Dots / Bars */}
         {banners.length > 1 && (
-          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950/60 backdrop-blur-md border border-white/10">
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#0B0F17]/90 border border-[#1E293B]">
             {banners.map((_, idx) => (
               <button
                 key={idx}
                 onClick={() => handleDotClick(idx)}
                 aria-label={`Go to slide ${idx + 1}`}
-                className={`transition-all duration-300 rounded-full cursor-pointer ${
+                className={`transition-all duration-200 rounded-full cursor-pointer ${
                   idx === currentIndex 
-                    ? 'w-6 h-2 bg-gradient-to-r from-cyan-400 to-blue-500 shadow-[0_0_8px_rgba(34,211,238,0.8)]' 
-                    : 'w-2 h-2 bg-slate-600/70 hover:bg-slate-400'
+                    ? 'w-6 h-2 bg-[#3B82F6]' 
+                    : 'w-2 h-2 bg-[#2A354D] hover:bg-[#94A3B8]'
                 }`}
               />
             ))}

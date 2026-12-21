@@ -1,31 +1,33 @@
 import { useState, useEffect, useMemo } from 'react';
 import { expenseService } from '../../services/supabaseService';
 import { parseTimestamp } from '../../utils/helpers';
-import { 
-  Search, 
-  Plus, 
-  Trash2, 
-  Wallet, 
-  DollarSign, 
-  ChevronDown, 
-  RotateCcw, 
-  RefreshCw, 
-  X, 
-  Download, 
-  Sparkles, 
-  Clock, 
-  Filter
+import {
+  Search,
+  Plus,
+  Trash2,
+  Wallet,
+  DollarSign,
+  ChevronDown,
+  RotateCcw,
+  RefreshCw,
+  X,
+  Download,
+  Clock,
+  Receipt,
+  TrendingUp,
+  Layers,
+  Tag
 } from 'lucide-react';
-import { 
-  format, 
-  addMonths, 
-  subMonths, 
+import {
+  format,
+  addMonths,
+  subMonths,
   subDays,
-  startOfMonth, 
-  endOfMonth, 
-  startOfDay, 
-  endOfDay, 
-  formatDistanceToNow 
+  startOfMonth,
+  endOfMonth,
+  startOfDay,
+  endOfDay,
+  formatDistanceToNow
 } from 'date-fns';
 import { notify } from '../../utils/toast';
 import DeleteConfirmModal from '../../components/DeleteConfirmModal';
@@ -41,9 +43,20 @@ const QUICK_EXPENSE_ITEMS = [
   { name: "Hardware Tools", tag: "Hardware" }
 ];
 
+function getExpenseCategory(record) {
+  if (record.category && record.category !== 'General') {
+    return record.category;
+  }
+  const normalizedName = (record.itemName || '').toLowerCase().trim();
+  const matched = QUICK_EXPENSE_ITEMS.find(
+    (item) => item.name.toLowerCase() === normalizedName || normalizedName.includes(item.tag.toLowerCase())
+  );
+  return matched ? matched.tag : (record.category || 'General');
+}
+
 export default function Expenses({ isAdmin }) {
   const [records, setRecords] = useState([]);
-  const [, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
 
   // Month Navigation & Period Filter States
   const [monthFilterType, setMonthFilterType] = useState('this-month'); // 'this-month', 'last-month', 'all-time', 'today', 'yesterday', 'this-week', 'this-year', 'custom-month', 'custom-day', 'custom-range'
@@ -51,7 +64,7 @@ export default function Expenses({ isAdmin }) {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [customRange, setCustomRange] = useState({ start: new Date(), end: new Date() });
 
-  // Sidebar Filters
+  // Filter & Sort States
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('date-desc'); // 'date-desc', 'date-asc', 'amount-desc', 'amount-asc', 'name-asc'
   const [minAmount, setMinAmount] = useState('');
@@ -260,7 +273,8 @@ export default function Expenses({ isAdmin }) {
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const matchesName = (r.itemName || '').toLowerCase().includes(q);
-        if (!matchesName) return false;
+        const matchesCategory = getExpenseCategory(r).toLowerCase().includes(q);
+        if (!matchesName && !matchesCategory) return false;
       }
 
       // Min/Max Amount
@@ -286,14 +300,46 @@ export default function Expenses({ isAdmin }) {
     return list;
   }, [records, startDate, endDate, searchQuery, minAmount, maxAmount, sortBy]);
 
-  // Overall Period Summary KPIs
+  // Overall Period Summary KPIs & Category Totals
   const periodSummary = useMemo(() => {
     const totalCount = filteredRecords.length;
     const totalAmount = filteredRecords.reduce((sum, r) => sum + Number(r.amount || 0), 0);
     const avgExpense = totalCount > 0 ? totalAmount / totalCount : 0;
 
-    return { totalCount, totalAmount, avgExpense };
+    let maxExpense = 0;
+    let topItemName = '';
+    const categoryTotalsMap = {};
+
+    filteredRecords.forEach((r) => {
+      const val = Number(r.amount || 0);
+      if (val > maxExpense) {
+        maxExpense = val;
+        topItemName = r.itemName || '';
+      }
+      const cat = getExpenseCategory(r);
+      categoryTotalsMap[cat] = (categoryTotalsMap[cat] || 0) + val;
+    });
+
+    const categoryTotals = Object.entries(categoryTotalsMap)
+      .map(([category, total]) => ({ category, total }))
+      .sort((a, b) => b.total - a.total);
+
+    return {
+      totalCount,
+      totalAmount,
+      avgExpense,
+      maxExpense,
+      topItemName,
+      categoryTotals
+    };
   }, [filteredRecords]);
+
+  const hasActiveFilters =
+    searchQuery.trim() !== '' ||
+    sortBy !== 'date-desc' ||
+    minAmount !== '' ||
+    maxAmount !== '' ||
+    monthFilterType !== 'this-month';
 
   // Reset Filters
   const handleResetFilters = () => {
@@ -336,381 +382,489 @@ export default function Expenses({ isAdmin }) {
   };
 
   return (
-    <div className="w-full h-full flex flex-col space-y-2 overflow-hidden text-slate-100">
-      
-      {/* Main Split Layout: Left Filter Drawer + Right Content */}
-      <div className="flex-1 flex flex-col md:flex-row gap-3 min-h-0 overflow-hidden">
-        
-        {/* Left: Advanced Filters Drawer */}
-        <div className="w-full md:w-64 shrink-0 bg-[#071326]/90 backdrop-blur-md border border-slate-800/80 rounded-2xl p-3.5 flex flex-col gap-3 shadow-xl overflow-y-auto custom-scrollbar">
-          
-          {/* Header: Title & Reset */}
-          <div className="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
+    <div className="w-full h-full bg-[#0B0F17] text-[#F8FAFC] flex flex-col gap-3.5 min-h-0">
+
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-[#F8FAFC] tracking-tight">
+            Shop Expenses
+          </h1>
+          <p className="text-xs text-[#94A3B8] mt-0.5">
+            Record, categorize, and track operational expenses and period spending
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsAddFormOpen((prev) => !prev)}
+            className="px-3.5 py-2 rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] text-white font-semibold text-xs transition-colors duration-150 flex items-center gap-1.5 cursor-pointer shrink-0"
+          >
+            {isAddFormOpen ? <X className="w-3.5 h-3.5 stroke-[2.5]" /> : <Plus className="w-3.5 h-3.5 stroke-[2.5]" />}
+            <span>{isAddFormOpen ? 'Close Form' : 'Add Expense'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={exportToCSV}
+            className="px-3.5 py-2 rounded-lg bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[#F8FAFC] font-medium text-xs transition-colors duration-150 flex items-center gap-1.5 cursor-pointer shrink-0"
+          >
+            <Download className="w-3.5 h-3.5 text-[#94A3B8]" />
+            <span>Export CSV</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            className={`px-3.5 py-2 rounded-lg border font-medium text-xs transition-colors duration-150 flex items-center gap-1.5 cursor-pointer shrink-0 ${
+              hasActiveFilters
+                ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#60A5FA]'
+                : 'bg-[#1A2234] hover:bg-[#232D44] border-[#2A354D] text-[#F8FAFC]'
+            }`}
+            title="Reset all filters"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset Filter</span>
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 shrink-0">
+        <div className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] p-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-[#94A3B8]">Total Spent</span>
+            <span className="w-2.5 h-2.5 rounded-full bg-rose-400" />
+          </div>
+          <div className="text-xl sm:text-2xl font-bold text-rose-400 font-mono mt-1.5 truncate">
+            -Rs. {periodSummary.totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+          <span className="text-[11px] text-[#64748B] mt-1 truncate" title={periodLabel}>
+            {periodLabel}
+          </span>
+        </div>
+
+        <div className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] p-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-[#94A3B8]">Expense Entries</span>
+            <Receipt className="w-4 h-4 text-[#3B82F6]" />
+          </div>
+          <div className="text-xl sm:text-2xl font-bold text-[#F8FAFC] font-mono mt-1.5">
+            {periodSummary.totalCount}
+          </div>
+          <span className="text-[11px] text-[#64748B] mt-1">
+            {records.length} total all-time records
+          </span>
+        </div>
+
+        <div className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] p-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-[#94A3B8]">Average Expense</span>
+            <TrendingUp className="w-4 h-4 text-[#60A5FA]" />
+          </div>
+          <div className="text-xl sm:text-2xl font-bold text-[#F8FAFC] font-mono mt-1.5 truncate">
+            Rs. {periodSummary.avgExpense.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+          <span className="text-[11px] text-[#64748B] mt-1">
+            Per recorded transaction
+          </span>
+        </div>
+
+        <div className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] p-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-[#94A3B8]">Top Category / Peak</span>
+            <Layers className="w-4 h-4 text-amber-400" />
+          </div>
+          <div className="text-xl sm:text-2xl font-bold text-[#F8FAFC] font-mono mt-1.5 truncate">
+            {periodSummary.categoryTotals.length > 0
+              ? `Rs. ${periodSummary.categoryTotals[0].total.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
+              : 'Rs. 0'}
+          </div>
+          <span className="text-[11px] text-[#64748B] mt-1 truncate">
+            {periodSummary.categoryTotals.length > 0
+              ? `${periodSummary.categoryTotals[0].category} • Peak: Rs. ${periodSummary.maxExpense.toLocaleString('en-US', { maximumFractionDigits: 0 })}`
+              : 'No expenses in period'}
+          </span>
+        </div>
+      </div>
+
+      {/* Inline Add Expense Card */}
+      {isAddFormOpen && (
+        <div className="relative z-20 bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] shrink-0">
+          <div className="bg-[#0F1521] border-b border-[#1E293B] rounded-t-[12px] px-4 py-2.5 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Filter className="w-4 h-4 text-rose-400" />
-              <span className="text-xs font-black uppercase tracking-wider text-slate-200">Expense Filter</span>
+              <Plus className="w-4 h-4 text-[#3B82F6]" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#F8FAFC]">
+                Record New Shop Expense
+              </h3>
             </div>
             <button
-              onClick={handleResetFilters}
-              className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-rose-400 transition-colors cursor-pointer"
-              title="Reset all filters"
+              type="button"
+              onClick={() => setIsAddFormOpen(false)}
+              className="p-1 rounded-md text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1A2234] transition-colors cursor-pointer"
+              title="Close form"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Search Input */}
-          <div className="space-y-1">
-            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Search Expense</label>
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="e.g. Paper, Ink, Bills..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-[#090d16] border border-slate-800 focus:border-rose-500/80 rounded-xl pl-8.5 pr-7 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none transition-all shadow-inner"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
+          <div className="p-4 space-y-3">
+            <form onSubmit={handleSubmit} className="flex flex-col md:flex-row gap-2.5 items-end">
+              <div className="flex-1 w-full space-y-1">
+                <label className="text-[10px] font-semibold text-[#94A3B8] uppercase tracking-wider">
+                  Item / Expense Name *
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. A4 Paper Box, Printer Ink, Tea & Refreshments..."
+                  value={itemName}
+                  onChange={(e) => setItemName(e.target.value)}
+                  className="w-full bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-[#F8FAFC] placeholder:text-[#64748B] text-xs px-3 py-1.5 rounded-lg focus:outline-none transition-colors duration-150"
+                />
+              </div>
 
-          {/* Sort By */}
-          <div className="space-y-1">
-            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Sort By</label>
-            <div className="relative">
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                className="w-full appearance-none bg-[#090d16] border border-slate-800 focus:border-rose-500/80 rounded-xl px-3 py-1.5 text-xs text-slate-200 font-medium focus:outline-none cursor-pointer pr-8 shadow-inner"
+              <div className="w-full md:w-44 space-y-1">
+                <label className="text-[10px] font-semibold text-[#94A3B8] uppercase tracking-wider">
+                  Amount (Rs) *
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  placeholder="0.00"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  className="w-full bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-[#F8FAFC] placeholder:text-[#64748B] font-mono font-semibold text-xs px-3 py-1.5 rounded-lg focus:outline-none text-right transition-colors duration-150"
+                />
+              </div>
+
+              <div className="w-full md:w-44 space-y-1">
+                <label className="text-[10px] font-semibold text-[#94A3B8] uppercase tracking-wider">
+                  Expense Date
+                </label>
+                <SingleDateCalendarPicker
+                  value={expenseDate}
+                  onChange={setExpenseDate}
+                  variant="obsidian"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full md:w-auto px-4 py-1.5 bg-[#3B82F6] hover:bg-[#2563EB] disabled:opacity-50 text-white font-semibold rounded-lg text-xs flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer shrink-0 h-[30px]"
               >
-                <option value="date-desc">Time (Newest First)</option>
-                <option value="date-asc">Time (Oldest First)</option>
-                <option value="amount-desc">Amount (Highest First)</option>
-                <option value="amount-asc">Amount (Lowest First)</option>
-                <option value="name-asc">Description (A-Z)</option>
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-          </div>
+                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>{isSubmitting ? 'Saving...' : 'Save Expense'}</span>
+              </button>
+            </form>
 
-          {/* Amount Range */}
-          <div className="space-y-1 pt-1 border-t border-slate-800/80">
-            <div className="flex items-center justify-between">
-              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Amount Range</label>
-              <span className="text-[10px] font-mono text-slate-500">LKR</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="number"
-                placeholder="Min Rs"
-                value={minAmount}
-                onChange={(e) => setMinAmount(e.target.value)}
-                className="w-full bg-[#090d16] border border-slate-800 focus:border-rose-500/80 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-600 focus:outline-none font-mono shadow-inner"
-              />
-              <input
-                type="number"
-                placeholder="Max Rs"
-                value={maxAmount}
-                onChange={(e) => setMaxAmount(e.target.value)}
-                className="w-full bg-[#090d16] border border-slate-800 focus:border-rose-500/80 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-600 focus:outline-none font-mono shadow-inner"
-              />
-            </div>
-          </div>
-
-          {/* Quick Item Filter Tags */}
-          <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
-            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Common Expenses</label>
-            <div className="flex flex-wrap gap-1">
-              {QUICK_EXPENSE_ITEMS.map(q => (
+            {/* Quick Fill Buttons */}
+            <div className="flex items-center gap-1.5 flex-wrap pt-2.5 border-t border-[#1F2A3F]">
+              <span className="text-[10px] font-semibold text-[#64748B] uppercase tracking-wider mr-1">
+                Quick Fill:
+              </span>
+              {QUICK_EXPENSE_ITEMS.map((q) => (
                 <button
                   key={q.name}
-                  onClick={() => setSearchQuery(q.name)}
-                  className="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-800 hover:border-rose-500/40 text-[10px] text-slate-400 hover:text-rose-300 transition-colors"
+                  type="button"
+                  onClick={() => setItemName(q.name)}
+                  className="px-2.5 py-1 rounded-md bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[11px] font-medium text-[#CBD5E1] hover:text-[#F8FAFC] transition-colors cursor-pointer"
                 >
-                  {q.name}
+                  + {q.name}
                 </button>
               ))}
             </div>
           </div>
+        </div>
+      )}
 
-          {/* Filter Status Badge */}
-          <div className="mt-auto pt-3 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
-            <span className="text-slate-400 uppercase font-black tracking-wider text-[10px]">Filtered Records</span>
-            <span className="font-mono font-black text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2.5 py-0.5 rounded-full">
-              {filteredRecords.length}
-            </span>
+      {/* Filters & Period Control Bar */}
+      <div className="relative z-30 bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] p-2.5 space-y-2.5 shrink-0">
+        <div className="flex flex-wrap xl:flex-nowrap items-center gap-2">
+          {/* Period Calendar Dropdown */}
+          <PeriodCalendarDropdown
+            monthFilterType={monthFilterType}
+            onSelectPreset={handleMonthTypeChange}
+            currentSelectedMonth={currentSelectedMonth}
+            onSelectMonth={(m) => {
+              setCurrentSelectedMonth(m);
+              setMonthFilterType('custom-month');
+            }}
+            selectedDate={selectedDate}
+            onSelectSingleDay={(day) => {
+              setSelectedDate(day);
+              setCurrentSelectedMonth(day);
+              setMonthFilterType('custom-day');
+            }}
+            customRange={customRange}
+            onSelectRange={(start, end) => {
+              setCustomRange({ start, end });
+              setCurrentSelectedMonth(start);
+              setMonthFilterType('custom-range');
+            }}
+            onPrevMonth={handlePrevMonth}
+            onNextMonth={handleNextMonth}
+            triggerLabel={triggerLabel}
+            markedDateKeys={markedDateKeys}
+            variant="obsidian"
+          />
+
+          {/* Search Input */}
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search expenses (e.g. Paper, Ink, Bills)..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] rounded-lg pl-9 pr-8 py-1.5 text-xs text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none transition-colors duration-150"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#F8FAFC] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
+          {/* Sort By Select */}
+          <div className="relative">
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="appearance-none bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] rounded-lg pl-3 pr-7 py-1.5 text-xs font-medium text-[#CBD5E1] focus:outline-none cursor-pointer"
+            >
+              <option value="date-desc">Time (Newest First)</option>
+              <option value="date-asc">Time (Oldest First)</option>
+              <option value="amount-desc">Amount (Highest First)</option>
+              <option value="amount-asc">Amount (Lowest First)</option>
+              <option value="name-asc">Description (A-Z)</option>
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-[#94A3B8] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
+
+          {/* Min / Max Amount Range */}
+          <div className="flex items-center gap-1.5">
+            <input
+              type="number"
+              placeholder="Min Rs"
+              value={minAmount}
+              onChange={(e) => setMinAmount(e.target.value)}
+              className="w-24 bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] rounded-lg px-2.5 py-1.5 text-xs text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none font-mono"
+            />
+            <span className="text-[#64748B] text-xs">–</span>
+            <input
+              type="number"
+              placeholder="Max Rs"
+              value={maxAmount}
+              onChange={(e) => setMaxAmount(e.target.value)}
+              className="w-24 bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] rounded-lg px-2.5 py-1.5 text-xs text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none font-mono"
+            />
+          </div>
+
+          {/* Refresh Button */}
+          <button
+            type="button"
+            onClick={fetchRecords}
+            disabled={loading}
+            className="p-2 rounded-lg bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[#94A3B8] hover:text-[#F8FAFC] transition-colors duration-150 cursor-pointer shrink-0"
+            title="Refresh expense records"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#3B82F6]' : ''}`} />
+          </button>
         </div>
 
-        {/* Right: Main Content Area */}
-        <div className="flex-1 flex flex-col min-h-0 overflow-hidden space-y-2">
-          
-          {/* Top Header Control Strip */}
-          <div className="relative z-30 bg-slate-900/60 backdrop-blur-md border border-slate-800/80 rounded-2xl p-2 sm:p-2.5 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-2.5 shrink-0">
-            
-            {/* Left: System Calendar Period Navigator */}
-            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-              <PeriodCalendarDropdown
-                monthFilterType={monthFilterType}
-                onSelectPreset={handleMonthTypeChange}
-                currentSelectedMonth={currentSelectedMonth}
-                onSelectMonth={(m) => {
-                  setCurrentSelectedMonth(m);
-                  setMonthFilterType('custom-month');
-                }}
-                selectedDate={selectedDate}
-                onSelectSingleDay={(day) => {
-                  setSelectedDate(day);
-                  setCurrentSelectedMonth(day);
-                  setMonthFilterType('custom-day');
-                }}
-                customRange={customRange}
-                onSelectRange={(start, end) => {
-                  setCustomRange({ start, end });
-                  setCurrentSelectedMonth(start);
-                  setMonthFilterType('custom-range');
-                }}
-                onPrevMonth={handlePrevMonth}
-                onNextMonth={handleNextMonth}
-                triggerLabel={triggerLabel}
-                markedDateKeys={markedDateKeys}
-              />
-
-              {/* Total Spent in Period Badge */}
-              <div className="flex items-center gap-1.5 px-3 py-1 bg-rose-500/10 border border-rose-500/25 rounded-xl shadow-inner text-xs">
-                <span className="text-[10px] text-rose-400 font-black uppercase">Total Spent:</span>
-                <span className="font-mono font-black text-rose-400">
-                  -Rs. {periodSummary.totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </div>
-            </div>
-
-            {/* Right: Actions */}
-            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-              
-              <button
-                onClick={exportToCSV}
-                className="p-1.5 bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl border border-slate-700/80 transition-all cursor-pointer shadow-sm"
-                title="Export as CSV"
-              >
-                <Download className="w-3.5 h-3.5" />
-              </button>
-
-              <button
-                onClick={fetchRecords}
-                className="p-1.5 bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl border border-slate-700/80 transition-all cursor-pointer shadow-sm"
-                title="Refresh Records"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-              </button>
-
-              <button
-                onClick={() => setIsAddFormOpen(!isAddFormOpen)}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-400 hover:to-pink-400 text-white text-xs font-black shadow-md shadow-rose-500/20 transition-all cursor-pointer"
-              >
-                {isAddFormOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5 stroke-[3]" />}
-                <span>{isAddFormOpen ? 'Close' : 'Add Expense'}</span>
-              </button>
-            </div>
+        {/* Common Expense Quick Filters & Category Totals */}
+        <div className="pt-2 border-t border-[#1F2A3F] flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-[10px] font-semibold text-[#64748B] uppercase tracking-wider mr-0.5">
+              Quick Filter:
+            </span>
+            {QUICK_EXPENSE_ITEMS.map((q) => {
+              const isActive = searchQuery.toLowerCase().trim() === q.name.toLowerCase();
+              return (
+                <button
+                  key={q.name}
+                  type="button"
+                  onClick={() => setSearchQuery(isActive ? '' : q.name)}
+                  className={`px-2 py-0.5 rounded-md border text-[11px] font-medium transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#60A5FA]'
+                      : 'bg-[#1A2234] hover:bg-[#232D44] border-[#2A354D] text-[#94A3B8] hover:text-[#F8FAFC]'
+                  }`}
+                >
+                  {q.name}
+                </button>
+              );
+            })}
           </div>
 
-          {/* Inline Add Expense Card */}
-          {isAddFormOpen && (
-            <div className="relative z-20 bg-[#071326] border border-rose-500/30 rounded-2xl p-4 shadow-2xl space-y-3 shrink-0 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-rose-400" />
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-200">Record New Shop Expense</h3>
-                </div>
-                <button onClick={() => setIsAddFormOpen(false)} className="p-1 text-slate-400 hover:text-white">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2.5 items-end">
-                <div className="flex-1 w-full space-y-1">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Item / Expense Name *</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. A4 Paper Box, Printer Ink, Tea & Refreshments..."
-                    value={itemName}
-                    onChange={(e) => setItemName(e.target.value)}
-                    className="w-full bg-[#090d16] border border-slate-700 focus:border-rose-500 text-slate-100 text-xs px-3 py-2 rounded-xl focus:outline-none"
-                  />
-                </div>
-
-                <div className="w-full sm:w-44 space-y-1">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Amount (Rs) *</label>
-                  <input
-                    type="number"
-                    step="any"
-                    placeholder="0.00"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    className="w-full bg-[#090d16] border border-slate-700 focus:border-rose-500 text-rose-400 font-mono font-bold text-xs px-3 py-2 rounded-xl focus:outline-none text-right"
-                  />
-                </div>
-
-                <div className="w-full sm:w-44 space-y-1">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Expense Date</label>
-                  <SingleDateCalendarPicker
-                    value={expenseDate}
-                    onChange={setExpenseDate}
-                  />
-                </div>
-
+          {periodSummary.categoryTotals.length > 0 && (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[10px] font-semibold text-[#64748B] uppercase tracking-wider inline-flex items-center gap-1">
+                <Tag className="w-3 h-3" />
+                <span>By Category:</span>
+              </span>
+              {periodSummary.categoryTotals.slice(0, 4).map((ct) => (
                 <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full sm:w-auto px-5 py-2 bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-400 hover:to-pink-400 text-white font-black rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-rose-500/20 shrink-0"
+                  key={ct.category}
+                  type="button"
+                  onClick={() => setSearchQuery(searchQuery.toLowerCase().trim() === ct.category.toLowerCase() ? '' : ct.category)}
+                  className={`px-2 py-0.5 rounded-md border text-[11px] font-mono transition-colors cursor-pointer ${
+                    searchQuery.toLowerCase().trim() === ct.category.toLowerCase()
+                      ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#60A5FA]'
+                      : 'bg-[#0F1521] border-[#1E293B] text-[#CBD5E1] hover:border-[#2A354D]'
+                  }`}
+                  title={`Filter by ${ct.category}`}
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{isSubmitting ? 'Saving...' : 'Save Expense'}</span>
+                  <span className="font-sans text-[#94A3B8]">{ct.category}:</span>{' '}
+                  <span className="text-[#F8FAFC] font-semibold">Rs.{ct.total.toLocaleString('en-US', { maximumFractionDigits: 0 })}</span>
                 </button>
-              </form>
-
-              {/* Quick Select Buttons */}
-              <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-800/80">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">Quick Fill:</span>
-                {QUICK_EXPENSE_ITEMS.map(q => (
-                  <button
-                    key={q.name}
-                    type="button"
-                    onClick={() => setItemName(q.name)}
-                    className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 hover:border-rose-500/40 text-[10px] font-bold text-slate-300 hover:text-rose-300 transition-colors"
-                  >
-                    + {q.name}
-                  </button>
-                ))}
-              </div>
+              ))}
             </div>
           )}
+        </div>
+      </div>
 
-          {/* Table Container */}
-          <div className="flex-1 bg-slate-900/60 backdrop-blur-md border border-slate-800/80 rounded-2xl shadow-xl overflow-hidden flex flex-col min-h-0">
-            <div className="overflow-x-auto overflow-y-auto flex-1 custom-scrollbar">
-              <table className="w-full text-xs text-left border-collapse">
-                <thead className="sticky top-0 z-10 bg-[#071326] border-b border-slate-800 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-                  <tr>
-                    <th className="py-2.5 px-3.5 w-44">Date & Time</th>
-                    <th className="py-2.5 px-3.5">Expense Description</th>
-                    <th className="py-2.5 px-3.5 text-right w-44">Amount (LKR)</th>
-                    {isAdmin && <th className="py-2.5 px-3.5 text-center w-20">Actions</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/60 font-sans">
-                  {filteredRecords.length === 0 ? (
-                    <tr>
-                      <td colSpan={isAdmin ? 4 : 3} className="py-16 text-center">
-                        <div className="flex flex-col items-center justify-center gap-2.5 text-slate-500">
-                          <Wallet className="w-10 h-10 stroke-[1.5] text-slate-600" />
-                          <p className="text-sm font-bold text-slate-400">No expense records found</p>
-                          <p className="text-xs text-slate-500">Try adjusting your date range or search query.</p>
-                          <button
-                            onClick={handleResetFilters}
-                            className="mt-2 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-rose-400 rounded-xl text-xs font-bold border border-slate-700 transition-all cursor-pointer"
-                          >
-                            Reset Filters
-                          </button>
+      {/* Expense Records Table Container */}
+      <div className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] overflow-hidden flex-1 min-h-[280px] flex flex-col">
+        <div className="overflow-x-auto overflow-y-auto flex-1 custom-scrollbar">
+          <table className="w-full text-left border-collapse">
+            <thead className="sticky top-0 z-10 bg-[#0F1521] border-b border-[#1E293B]">
+              <tr className="text-[#64748B] text-[10px] uppercase font-semibold tracking-wider">
+                <th className="px-4 py-3 whitespace-nowrap w-48">DATE &amp; TIME</th>
+                <th className="px-4 py-3">EXPENSE DESCRIPTION</th>
+                <th className="px-4 py-3 whitespace-nowrap w-36">CATEGORY</th>
+                <th className="px-4 py-3 text-right whitespace-nowrap w-44">AMOUNT (LKR)</th>
+                {isAdmin && <th className="px-4 py-3 text-center whitespace-nowrap w-24">ACTIONS</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#1F2A3F] text-xs">
+              {loading && filteredRecords.length === 0 ? (
+                <tr>
+                  <td colSpan={isAdmin ? 5 : 4} className="px-6 py-14 text-center text-[#94A3B8]">
+                    <div className="flex flex-col items-center justify-center gap-2">
+                      <RefreshCw className="w-5 h-5 animate-spin text-[#3B82F6]" />
+                      <span className="text-xs font-medium">Loading expense records...</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : filteredRecords.length === 0 ? (
+                <tr>
+                  <td colSpan={isAdmin ? 5 : 4} className="px-6 py-14 text-center">
+                    <div className="flex flex-col items-center justify-center gap-2">
+                      <Wallet className="w-8 h-8 stroke-[1.5] text-[#64748B]" />
+                      <span className="text-sm font-semibold text-[#CBD5E1]">No expense records found</span>
+                      <p className="text-xs text-[#64748B]">
+                        Try adjusting your date range, amount filter, or search query.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleResetFilters}
+                        className="mt-1 px-3 py-1.5 bg-[#1A2234] hover:bg-[#232D44] text-[#F8FAFC] rounded-lg text-xs font-medium border border-[#2A354D] transition-colors cursor-pointer"
+                      >
+                        Reset Filters
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                filteredRecords.map((record) => {
+                  const d = record.timestamp
+                    ? parseTimestamp(record.timestamp)
+                    : (record.expenseDate ? new Date(record.expenseDate) : new Date());
+                  const categoryLabel = getExpenseCategory(record);
+
+                  return (
+                    <tr
+                      key={record.id}
+                      className="hover:bg-[#1A2234]/50 transition-colors duration-150"
+                    >
+                      {/* Date Column */}
+                      <td className="px-4 py-2.5 whitespace-nowrap align-middle">
+                        <div className="font-semibold text-[#F8FAFC] text-xs">
+                          {format(d, 'dd MMM yyyy')}
+                        </div>
+                        <div className="text-[11px] text-[#64748B] font-mono flex items-center gap-1 mt-0.5">
+                          <Clock className="w-2.5 h-2.5 text-[#64748B]" />
+                          <span>{format(d, 'HH:mm')} • {formatDistanceToNow(d, { addSuffix: true })}</span>
                         </div>
                       </td>
+
+                      {/* Expense Name Column */}
+                      <td className="px-4 py-2.5 align-middle">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-7 h-7 rounded-lg bg-[#1A2234] border border-[#2A354D] flex items-center justify-center text-rose-400 shrink-0">
+                            <DollarSign className="w-3.5 h-3.5" />
+                          </div>
+                          <span className="font-semibold text-[#F8FAFC] text-xs">
+                            {record.itemName}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Category Column */}
+                      <td className="px-4 py-2.5 whitespace-nowrap align-middle">
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-[#2A354D] bg-[#1A2234] text-[11px] font-medium text-[#CBD5E1]">
+                          {categoryLabel}
+                        </span>
+                      </td>
+
+                      {/* Amount Column */}
+                      <td className="px-4 py-2.5 text-right whitespace-nowrap align-middle font-mono font-semibold text-rose-400 text-xs">
+                        -Rs. {Number(record.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+
+                      {/* Actions Column */}
+                      {isAdmin && (
+                        <td className="px-4 py-2.5 text-center whitespace-nowrap align-middle">
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(record.id)}
+                            className="p-1.5 rounded-lg bg-[#1A2234] hover:bg-rose-500/15 text-[#94A3B8] hover:text-rose-400 border border-[#2A354D] hover:border-rose-500/40 transition-colors duration-150 cursor-pointer"
+                            title="Delete Expense"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
-                  ) : (
-                    filteredRecords.map((record) => {
-                      const d = record.timestamp 
-                        ? parseTimestamp(record.timestamp) 
-                        : (record.expenseDate ? new Date(record.expenseDate) : new Date());
-
-                      return (
-                        <tr
-                          key={record.id}
-                          className="hover:bg-slate-800/40 transition-colors group"
-                        >
-                          {/* Date Column */}
-                          <td className="py-2.5 px-3.5 whitespace-nowrap align-middle">
-                            <div className="flex flex-col">
-                              <span className="font-bold text-slate-200 text-xs">
-                                {format(d, 'dd MMM yyyy')}
-                              </span>
-                              <span className="text-[10px] text-slate-400 font-mono flex items-center gap-1">
-                                <Clock className="w-2.5 h-2.5 text-slate-400" />
-                                {format(d, 'HH:mm')} • {formatDistanceToNow(d, { addSuffix: true })}
-                              </span>
-                            </div>
-                          </td>
-
-                          {/* Expense Name Column */}
-                          <td className="py-2.5 px-3.5 align-middle">
-                            <div className="flex items-center gap-2">
-                              <div className="w-7 h-7 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400 shrink-0">
-                                <DollarSign className="w-3.5 h-3.5" />
-                              </div>
-                              <span className="font-bold text-slate-100 text-xs">
-                                {record.itemName}
-                              </span>
-                            </div>
-                          </td>
-
-                          {/* Amount Column */}
-                          <td className="py-2.5 px-3.5 text-right whitespace-nowrap align-middle font-mono font-black text-rose-400 text-xs">
-                            -Rs. {Number(record.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </td>
-
-                          {/* Actions Column */}
-                          {isAdmin && (
-                            <td className="py-2.5 px-3.5 text-center whitespace-nowrap align-middle">
-                              <button
-                                onClick={() => handleDelete(record.id)}
-                                className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-slate-700/80 transition-all cursor-pointer"
-                                title="Delete Expense"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Table Footer: Summary Status */}
-            <div className="px-4 py-2 bg-[#071326] border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400 shrink-0">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span>
-                <span>Active Period: <strong className="text-rose-300">{periodLabel}</strong></span>
-              </div>
-              <div className="font-mono text-slate-400">
-                Showing {filteredRecords.length} records • Total: <strong className="text-rose-400">-Rs. {periodSummary.totalAmount.toFixed(2)}</strong>
-              </div>
-            </div>
-
-          </div>
-
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </div>
 
+        {/* Table Footer: Summary Status */}
+        <div className="px-4 py-2.5 bg-[#0F1521] border-t border-[#1E293B] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#94A3B8] shrink-0">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-rose-400" />
+            <span>
+              Active Period: <strong className="text-[#F8FAFC] font-semibold">{periodLabel}</strong>
+            </span>
+          </div>
+          <div className="font-mono text-[#94A3B8]">
+            Showing {filteredRecords.length} {filteredRecords.length === 1 ? 'record' : 'records'} • Total:{' '}
+            <strong className="text-rose-400 font-semibold">
+              -Rs. {periodSummary.totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </strong>
+          </div>
+        </div>
       </div>
 
       {/* Delete Expense Confirmation Modal */}
-      <DeleteConfirmModal 
-        isOpen={!!deleteRecordId} 
-        onClose={() => setDeleteRecordId(null)} 
-        onConfirm={confirmDelete} 
+      <DeleteConfirmModal
+        isOpen={!!deleteRecordId}
+        onClose={() => setDeleteRecordId(null)}
+        onConfirm={confirmDelete}
         title="Delete Expense Record?"
         message="Are you sure you want to delete this expense record? This action cannot be undone."
       />
-
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import WhatsAppIcon from '../common/WhatsAppIcon';
 import AskServiceModal from '../common/AskServiceModal';
@@ -9,17 +9,15 @@ import {
   CreditCard,
   QrCode,
   Building2,
-  Truck,
   Clock,
   Palette,
-  Laptop,
   Globe
 } from 'lucide-react';
 
 // ========================================================
 // THE CORE 100% ONLINE SERVICE CATEGORIES
 // ========================================================
-export const ONLINE_SERVICES_DATA = [
+const ONLINE_SERVICES_DATA = [
   {
     id: 'govt-apps',
     badge: '100% Online Service',
@@ -65,27 +63,6 @@ export const ONLINE_SERVICES_DATA = [
       { name: 'Digital Softcopy WhatsApp වෙතම ක්ෂණිකව ලබා දීම', highlight: true }
     ],
     whatsappTemplate: 'Hi DESH Digital Hub! මට Professional CV එකක් / Graphic Design එකක් කරගැනීමට අවශ්‍යයි.'
-  },
-  {
-    id: 'remote-pc',
-    badge: 'Instant Remote Help',
-    category: 'AnyDesk Remote Support',
-    title: 'දුරස්ථ පරිගණක සහය (Remote PC Support)',
-    englishTitle: 'Online Software & Remote PC Assistance',
-    icon: Laptop,
-    accentColor: 'from-emerald-500 to-teal-600',
-    borderColor: 'border-emerald-500/30 hover:border-emerald-400',
-    iconBg: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-    description: 'AnyDesk හෝ TeamViewer මඟින් ඔබගේ පරිගණකයට ආරක්ෂිතව සම්බන්ධ වී, නිවසේ සිටම අවශ්‍ය මෘදුකාංග ස්ථාපනය සහ තාක්ෂණික ගැටලු නිරාකරණය කර දෙන්නෙමු.',
-    deliveryTime: 'Live 1-on-1 Remote Connection',
-    items: [
-      { name: 'AnyDesk / TeamViewer මඟින් සජීවීව සම්බන්ධ වීම', highlight: true },
-      { name: 'Software / Applications ස්ථාපනය හා Configure කිරීම', highlight: false },
-      { name: 'Windows OS & MS Office Activation සහ Anti-Virus Setup', highlight: true },
-      { name: 'Driver දෝෂ විසඳීම හා Printers / Scanners Setup කිරීම', highlight: false },
-      { name: 'පරිගණක දෝෂ හඳුනාගැනීම සහ තාක්ෂණික උපදෙස්', highlight: true }
-    ],
-    whatsappTemplate: 'Hi DESH Digital Hub! මට AnyDesk හරහා Remote Software / PC Support එකක් අවශ්‍යයි.'
   },
   {
     id: 'web-development',
@@ -136,141 +113,133 @@ export default function OnlineServices() {
   const [askModalState, setAskModalState] = useState({ isOpen: false, service: null });
 
   return (
-    <section id="online-services" className="py-16 md:py-24 relative overflow-hidden bg-[#040b15] border-t border-sky-500/10">
-
-      {/* Background Lighting Elements */}
-      <div className="absolute top-10 left-1/2 -translate-x-1/2 w-[55rem] h-[25rem] bg-sky-600/10 rounded-full blur-[160px] pointer-events-none -z-10 mix-blend-screen" />
-      <div className="absolute bottom-10 right-[-10%] w-[35rem] h-[35rem] bg-indigo-600/10 rounded-full blur-[160px] pointer-events-none -z-10 mix-blend-screen" />
+    <section id="online-services" className="py-16 md:py-24 relative overflow-hidden bg-[#0F1521] border-t border-[#1E293B]">
 
       <div className="container mx-auto px-4 md:px-6 max-w-7xl relative z-10">
 
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-12 sm:mb-16">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-xs font-bold uppercase tracking-wider mb-4 shadow-sm">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#22C55E]/10 border border-[#22C55E]/25 text-[#4ADE80] text-xs font-semibold uppercase tracking-wider mb-4">
+            <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse"></span>
             <span>100% Remote & Online Digital Portal</span>
           </div>
 
-          <h2 className="text-3xl sm:text-4xl md:text-5xl font-black text-white tracking-tight leading-tight">
+          <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold text-[#F8FAFC] tracking-tight leading-tight">
             100% Online Services
           </h2>
 
-          <p className="text-sm sm:text-base text-slate-300 mt-3 font-medium">
+          <p className="text-sm sm:text-base text-[#94A3B8] mt-3 font-medium">
             අපගේ සේවා මධ්‍යස්ථානය (Shop) වෙත නොපැමිණ ඔබ සිටින තැන සිටම WhatsApp හෝ අපගේ වෙබ් අඩවිය හරහා ලේඛන යවා, සේවාව නිමවා Softcopy එක WhatsApp වෙත ක්ෂණිකව ලබාගන්න.
           </p>
 
           {/* Quick How It Works Bar */}
           <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
-            <div className="p-3.5 rounded-2xl bg-[#071426] border border-sky-500/20 flex items-start gap-3 shadow-md">
-              <span className="w-7 h-7 rounded-xl bg-sky-500/20 text-sky-400 font-black text-xs flex items-center justify-center shrink-0">1</span>
+            <div className="p-4 rounded-xl bg-[#141B2A] border border-[#1F2A3F] flex items-start gap-3">
+              <span className="w-7 h-7 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/30 text-[#60A5FA] font-mono font-bold text-xs flex items-center justify-center shrink-0">1</span>
               <div>
-                <span className="text-xs font-bold text-white block">සේවාව තෝරා විස්තර එවන්න</span>
-                <span className="text-[11px] text-slate-400">WhatsApp හෝ Form එකෙන් ලේඛන අපට යොමු කරන්න</span>
+                <span className="text-xs font-bold text-[#F8FAFC] block">සේවාව තෝරා විස්තර එවන්න</span>
+                <span className="text-[11px] text-[#94A3B8]">WhatsApp හෝ Form එකෙන් ලේඛන අපට යොමු කරන්න</span>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-[#071426] border border-sky-500/20 flex items-start gap-3 shadow-md">
-              <span className="w-7 h-7 rounded-xl bg-purple-500/20 text-purple-400 font-black text-xs flex items-center justify-center shrink-0">2</span>
+            <div className="p-4 rounded-xl bg-[#141B2A] border border-[#1F2A3F] flex items-start gap-3">
+              <span className="w-7 h-7 rounded-lg bg-[#A855F7]/15 border border-[#A855F7]/30 text-[#C084FC] font-mono font-bold text-xs flex items-center justify-center shrink-0">2</span>
               <div>
-                <span className="text-xs font-bold text-white block">Online / QR මඟින් ගෙවන්න</span>
-                <span className="text-[11px] text-slate-400">Bank Transfer හෝ QR slip එක WhatsApp කරන්න</span>
+                <span className="text-xs font-bold text-[#F8FAFC] block">Online / QR මඟින් ගෙවන්න</span>
+                <span className="text-[11px] text-[#94A3B8]">Bank Transfer හෝ QR slip එක WhatsApp කරන්න</span>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-[#071426] border border-sky-500/20 flex items-start gap-3 shadow-md">
-              <span className="w-7 h-7 rounded-xl bg-emerald-500/20 text-emerald-400 font-black text-xs flex items-center justify-center shrink-0">3</span>
+            <div className="p-4 rounded-xl bg-[#141B2A] border border-[#1F2A3F] flex items-start gap-3">
+              <span className="w-7 h-7 rounded-lg bg-[#22C55E]/15 border border-[#22C55E]/30 text-[#4ADE80] font-mono font-bold text-xs flex items-center justify-center shrink-0">3</span>
               <div>
-                <span className="text-xs font-bold text-white block">Softcopy හෝ Doorstep Delivery</span>
-                <span className="text-[11px] text-slate-400">WhatsApp වෙත ඩිජිටල් පිටපත හෝ නිවසටම Courier</span>
+                <span className="text-xs font-bold text-[#F8FAFC] block">Softcopy හෝ Doorstep Delivery</span>
+                <span className="text-[11px] text-[#94A3B8]">WhatsApp වෙත ඩිජිටල් පිටපත හෝ නිවසටම Courier</span>
               </div>
             </div>
           </div>
         </div>
 
         {/* ======================================================== */}
-        {/* ONLINE SERVICES CARDS GRID (BALANCED 2-COLUMN RESPONSIVE) */}
+        {/* ONLINE SERVICES CARDS GRID (COMPACT 3-COLUMN SINGLE ROW) */}
         {/* ======================================================== */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8 mb-12">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-10">
           {ONLINE_SERVICES_DATA.map((service, idx) => {
             const IconComponent = service.icon;
-            const isLastCentered = ONLINE_SERVICES_DATA.length % 2 !== 0 && idx === ONLINE_SERVICES_DATA.length - 1;
 
             return (
               <motion.div
                 key={service.id}
-                initial={{ opacity: 0, y: 25 }}
+                initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
-                transition={{ duration: 0.45, delay: idx * 0.08 }}
-                className={`group rounded-3xl bg-gradient-to-br from-[#071426] via-[#061120] to-[#040c17] p-5 sm:p-7 border ${service.borderColor} shadow-xl hover:shadow-2xl hover:shadow-sky-500/10 transition-all duration-300 flex flex-col justify-between relative overflow-hidden ${
-                  isLastCentered ? 'md:col-span-2 md:max-w-xl md:mx-auto w-full' : ''
-                }`}
+                transition={{ duration: 0.4, delay: idx * 0.06 }}
+                className="group rounded-2xl bg-[#141B2A] p-4 sm:p-5 border border-[#1F2A3F] hover:border-[#3B82F6]/50 transition-all duration-200 flex flex-col justify-between relative overflow-hidden"
               >
-                {/* Top Subtle Neon Edge Glow */}
-                <div className={`absolute top-0 inset-x-0 h-1 bg-gradient-to-r ${service.accentColor} opacity-70 group-hover:opacity-100 transition-opacity`} />
+                {/* Top Crisp Accent Line */}
+                <div className={`absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r ${service.accentColor} opacity-80 group-hover:opacity-100 transition-opacity`} />
 
                 <div>
                   {/* Card Top Meta: Icon + Category on Left, Badge on Right */}
-                  <div className="flex items-center justify-between gap-2 mb-3.5">
-                    <div className="flex items-center gap-2.5">
-                      <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl ${service.iconBg} border flex items-center justify-center shrink-0 shadow-inner group-hover:scale-105 transition-transform`}>
-                        <IconComponent className="w-5 h-5 sm:w-6 sm:h-6" />
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className={`w-9 h-9 rounded-lg ${service.iconBg} border flex items-center justify-center shrink-0`}>
+                        <IconComponent className="w-4 h-4" />
                       </div>
-                      <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-sky-400 block">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#38BDF8] truncate">
                         {service.category}
                       </span>
                     </div>
 
-                    <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-[10px] sm:text-[11px] font-bold text-emerald-400 shrink-0 font-mono flex items-center gap-1.5 shadow-xs">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#22C55E]/10 border border-[#22C55E]/25 text-[10px] font-semibold text-[#4ADE80] shrink-0 font-mono flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E] animate-pulse"></span>
                       {service.badge}
                     </span>
                   </div>
 
-                  {/* Title & English Subtitle - Full Width, No Squishing */}
-                  <div className="mb-3.5">
-                    <h3 className="text-base sm:text-lg font-black text-white leading-snug">
+                  {/* Title & English Subtitle */}
+                  <div className="mb-2.5">
+                    <h3 className="text-sm sm:text-base font-bold text-[#F8FAFC] leading-snug">
                       {service.title}
                     </h3>
-                    <p className="text-[11px] sm:text-xs font-semibold text-slate-400 mt-0.5">
+                    <p className="text-[11px] font-medium text-[#94A3B8] mt-0.5">
                       {service.englishTitle}
                     </p>
                   </div>
 
                   {/* Description */}
-                  <p className="text-xs text-slate-300 leading-relaxed mb-4">
+                  <p className="text-[11px] text-[#94A3B8] leading-relaxed mb-3.5">
                     {service.description}
                   </p>
 
                   {/* Checklist of Included Services */}
-                  <div className="space-y-2 mb-6">
+                  <div className="space-y-1.5 mb-4">
                     {service.items.map((item, itemIdx) => (
                       <div
                         key={itemIdx}
-                        className={`flex items-start gap-2.5 p-2 rounded-xl text-xs transition-colors ${item.highlight
-                          ? 'bg-sky-950/50 border border-sky-500/30 text-white font-bold shadow-xs'
-                          : 'bg-slate-900/40 border border-white/5 text-slate-300 font-medium'
+                        className={`flex items-start gap-2 px-2.5 py-2 rounded-lg text-[11px] leading-snug transition-colors ${item.highlight
+                          ? 'bg-[#1A2234] border border-[#2A354D] text-[#F8FAFC] font-semibold'
+                          : 'bg-[#0F1521] border border-[#1E293B] text-[#94A3B8] font-medium'
                           }`}
                       >
-                        <CheckCircle2 className={`w-4 h-4 shrink-0 mt-0.5 ${item.highlight ? 'text-sky-400' : 'text-emerald-400'}`} />
-                        <span className={item.highlight ? 'font-bold text-white' : 'font-normal text-slate-300'}>{item.name}</span>
+                        <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${item.highlight ? 'text-[#3B82F6]' : 'text-[#22C55E]'}`} />
+                        <span className={item.highlight ? 'font-semibold text-[#F8FAFC]' : 'font-normal text-[#94A3B8]'}>{item.name}</span>
                       </div>
                     ))}
                   </div>
                 </div>
 
-                {/* Bottom Action Strip: Clean Plain Color */}
-                <div className="pt-4 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                  <div className="text-[11px] text-slate-400 flex items-center gap-1.5 font-mono">
-                    <Clock className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                    <span>{service.deliveryTime}</span>
+                {/* Bottom Action Strip */}
+                <div className="pt-3 border-t border-[#1E293B] flex flex-col gap-2.5">
+                  <div className="text-[11px] text-[#94A3B8] flex items-center gap-1.5 font-mono">
+                    <Clock className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                    <span className="truncate">{service.deliveryTime}</span>
                   </div>
 
-                  {/* Clean Plain Solid Button */}
                   <button
                     type="button"
                     onClick={() => setAskModalState({ isOpen: true, service })}
-                    className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 active:bg-sky-700 text-white text-xs font-bold transition-colors cursor-pointer shadow-sm"
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#3B82F6] hover:bg-[#2563EB] text-white text-xs font-semibold transition-colors cursor-pointer"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-white shrink-0" />
                     <span>Ask More Details / Prices</span>
@@ -283,58 +252,58 @@ export default function OnlineServices() {
         </div>
 
         {/* ======================================================== */}
-        {/* PAYMENT METHODS & TRUST BAR (PREMIUM WITH ICONS)         */}
+        {/* PAYMENT METHODS & TRUST BAR                              */}
         {/* ======================================================== */}
-        <div className="rounded-3xl bg-gradient-to-r from-[#07162c] via-[#091f3d] to-[#07162c] border border-sky-500/25 p-6 sm:p-8 shadow-xl flex flex-col lg:flex-row items-center justify-between gap-6">
+        <div className="rounded-2xl bg-[#141B2A] border border-[#1F2A3F] p-6 sm:p-8 flex flex-col lg:flex-row items-center justify-between gap-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 text-left w-full lg:w-auto">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0 shadow-inner">
+            <div className="w-12 h-12 rounded-xl bg-[#22C55E]/10 border border-[#22C55E]/25 flex items-center justify-center text-[#4ADE80] shrink-0">
               <CreditCard className="w-6 h-6" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-black uppercase tracking-wider text-emerald-400">Payment Methods • පහසු ගෙවීම් ක්‍රමවේදය</span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">100% Verified</span>
+                <span className="text-xs font-bold uppercase tracking-wider text-[#4ADE80]">Payment Methods • පහසු ගෙවීම් ක්‍රමවේදය</span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#22C55E]/15 text-[#4ADE80] border border-[#22C55E]/25">100% Verified</span>
               </div>
-              <h4 className="text-base sm:text-lg font-black text-white mt-1">
+              <h4 className="text-base sm:text-lg font-bold text-[#F8FAFC] mt-1">
                 Bank Transfer, Cash Deposit & LANKAQR
               </h4>
-              <p className="text-xs text-slate-300 mt-1 max-w-xl">
+              <p className="text-xs text-[#94A3B8] mt-1 max-w-xl">
                 BOC, Sampath, Commercial බැංකු තැන්පතු හෝ QR හරහා පහසුවෙන් ගෙවීමට අදාළ ගිණුම් විස්තර WhatsApp හරහා ක්ෂණිකව ලබා ගන්න.
               </p>
 
               {/* Payment Method Badges with Icons */}
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-700/60 text-[11px] font-bold text-slate-200 shadow-xs">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0F1521] border border-[#1E293B] text-[11px] font-semibold text-[#F8FAFC]">
                   <Building2 className="w-3.5 h-3.5 text-amber-400" />
                   <span>BOC</span>
                 </span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-700/60 text-[11px] font-bold text-slate-200 shadow-xs">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0F1521] border border-[#1E293B] text-[11px] font-semibold text-[#F8FAFC]">
                   <Building2 className="w-3.5 h-3.5 text-orange-400" />
                   <span>Sampath Bank</span>
                 </span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-700/60 text-[11px] font-bold text-slate-200 shadow-xs">
-                  <Building2 className="w-3.5 h-3.5 text-sky-400" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0F1521] border border-[#1E293B] text-[11px] font-semibold text-[#F8FAFC]">
+                  <Building2 className="w-3.5 h-3.5 text-[#38BDF8]" />
                   <span>Commercial Bank</span>
                 </span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-700/60 text-[11px] font-bold text-slate-200 shadow-xs">
-                  <QrCode className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0F1521] border border-[#1E293B] text-[11px] font-semibold text-[#F8FAFC]">
+                  <QrCode className="w-3.5 h-3.5 text-[#4ADE80]" />
                   <span>LANKAQR</span>
                 </span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-700/60 text-[11px] font-bold text-slate-200 shadow-xs">
-                  <CreditCard className="w-3.5 h-3.5 text-cyan-400" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0F1521] border border-[#1E293B] text-[11px] font-semibold text-[#F8FAFC]">
+                  <CreditCard className="w-3.5 h-3.5 text-[#22D3EE]" />
                   <span>CDM & Online Banking</span>
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Action Buttons: Ask Bank Details & WhatsApp Slip (Clean Plain Professional Solid Colors) */}
+          {/* Action Buttons */}
           <div className="flex flex-col sm:flex-row items-center gap-3 w-full lg:w-auto shrink-0 justify-end">
             <a
               href="https://wa.me/94719989000?text=Hello%20DESH%20Digital%20Hub,%20%E0%B6%B8%E0%B6%A7%20%E0%B7%83%E0%B7%9A%E0%B7%80%E0%B7%8F%E0%B7%80%20%E0%B7%83%E0%B6%B3%E0%B7%84%E0%B7%8F%20%E0%B6%9C%E0%B7%99%E0%B7%80%E0%B7%93%E0%B6%B8%E0%B7%8A%20%E0%B6%9A%E0%B7%92%E0%B7%83%E0%B7%93%E0%B6%B8%E0%B6%A7%20Bank%20Account%20%E0%B7%80%E0%B7%92%E0%B7%83%E0%B7%8A%E0%B6%AD%E0%B6%BB%20%E0%B7%84%E0%B7%8B%20LANKAQR%20%E0%B6%91%E0%B7%80%E0%B6%B1%E0%B7%8A%E0%B6%A1."
               target="_blank"
               rel="noreferrer"
-              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 active:bg-sky-700 text-white text-xs font-bold transition-colors shadow-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#3B82F6] hover:bg-[#2563EB] text-white text-xs font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer"
               title="Ask Bank Details on WhatsApp"
             >
               <Building2 className="w-4 h-4 text-white" />
@@ -345,7 +314,7 @@ export default function OnlineServices() {
               href="https://wa.me/94719989000?text=Hello%20DESH%20Digital%20Hub,%20%E0%B6%B8%E0%B7%8F%20%E0%B7%80%E0%B7%92%E0%B7%83%E0%B7%92%E0%B6%B1%E0%B7%8A%20%E0%B7%83%E0%B7%92%E0%B6%A9%E0%B7%94%E0%B6%9A%E0%B7%85%20%E0%B6%9C%E0%B7%99%E0%B7%80%E0%B7%93%E0%B6%B8%E0%B7%9A%20Slip%20%E0%B6%B4%E0%B6%AD%E0%B7%8A%E0%B7%8F%E0%B6%BB%E0%B7%92%E0%B6%9A%E0%B7%8F%E0%B7%80%20%E0%B6%B8%E0%B7%99%E0%B7%84%E0%B7%92%20%E0%B6%85%E0%B6%B8%E0%B7%94%E0%B6%AB%E0%B7%8F%20%E0%B6%87%E0%B6%AD."
               target="_blank"
               rel="noreferrer"
-              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#20ba59] active:bg-[#1da850] text-slate-950 text-xs font-bold transition-colors flex items-center justify-center gap-2 shrink-0 shadow-sm cursor-pointer"
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#22C55E] hover:bg-[#16A34A] text-slate-950 text-xs font-bold transition-colors flex items-center justify-center gap-2 shrink-0 cursor-pointer"
               title="Send Payment Slip via WhatsApp"
             >
               <WhatsAppIcon className="w-4 h-4 text-slate-950" />

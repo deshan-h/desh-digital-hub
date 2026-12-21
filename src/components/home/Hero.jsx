@@ -1,10 +1,33 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronRight, MessageCircle } from 'lucide-react';
 import BannerCarousel from './BannerCarousel';
 
+function getColomboOpenStatus() {
+  try {
+    const now = new Date();
+    const slTimeString = now.toLocaleString('en-US', { timeZone: 'Asia/Colombo' });
+    const slDate = new Date(slTimeString);
+    const day = slDate.getDay();
+    const currentMinuteOfDay = slDate.getHours() * 60 + slDate.getMinutes();
+
+    if (day >= 1 && day <= 5) {
+      return (
+        (currentMinuteOfDay >= 420 && currentMinuteOfDay < 1020) ||
+        (currentMinuteOfDay >= 1140 && currentMinuteOfDay < 1320)
+      );
+    }
+    if (day === 6) {
+      return currentMinuteOfDay >= 420 && currentMinuteOfDay < 1080;
+    }
+    return currentMinuteOfDay >= 420 && currentMinuteOfDay < 1320;
+  } catch {
+    return true;
+  }
+}
+
 export default function Hero() {
-  const [isOpenNow, setIsOpenNow] = useState(true);
+  const [isOpenNow, setIsOpenNow] = useState(() => getColomboOpenStatus());
 
   // Typewriter sequence states
   const [deshText, setDeshText] = useState('');
@@ -92,38 +115,10 @@ export default function Hero() {
   }, []);
 
   useEffect(() => {
-    try {
-      const now = new Date();
-      const slTimeString = now.toLocaleString("en-US", { timeZone: "Asia/Colombo" });
-      const slDate = new Date(slTimeString);
-      const day = slDate.getDay();
-      const currentMinuteOfDay = slDate.getHours() * 60 + slDate.getMinutes();
-
-      // Schedule:
-      // Mon (1), Tue (2), Wed (3): 7:00 AM (420) - 5:00 PM (1020)
-      // Thu (4): 7:00 AM (420) - 8:00 PM (1200)
-      // Fri (5): 7:00 AM (420) - 5:00 PM (1020)
-      // Sat (6): 7:00 AM (420) - 4:00 PM (960)
-      // Sun (0): 7:00 AM (420) - 9:00 PM (1260)
-      let openMin = 420; // 7:00 AM
-      let closeMin = 1020; // 5:00 PM
-
-      if (day >= 1 && day <= 3) {
-        closeMin = 1020;
-      } else if (day === 4) {
-        closeMin = 1200;
-      } else if (day === 5) {
-        closeMin = 1020;
-      } else if (day === 6) {
-        closeMin = 960;
-      } else if (day === 0) {
-        closeMin = 1260;
-      }
-
-      setIsOpenNow(currentMinuteOfDay >= openMin && currentMinuteOfDay < closeMin);
-    } catch (e) {
-      setIsOpenNow(true);
-    }
+    const interval = setInterval(() => {
+      setIsOpenNow(getColomboOpenStatus());
+    }, 60000);
+    return () => clearInterval(interval);
   }, []);
 
   return (
@@ -137,13 +132,13 @@ export default function Hero() {
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
-          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0a1832] border border-sky-500/25 mb-4 sm:mb-6 shadow-md backdrop-blur-md"
+          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141B2A] border border-[#1F2A3F] mb-4 sm:mb-6"
         >
-          <span className={`w-2.5 h-2.5 rounded-full ${isOpenNow ? 'bg-emerald-400 animate-pulse' : 'bg-rose-500'}`} />
-          <span className="text-xs font-bold text-slate-200">
-            {isOpenNow ? 'Store Open Now (දැන් විවෘතයි)' : 'Store Closed (දැනට වසා ඇත)'}
+          <span className={`w-2.5 h-2.5 rounded-full ${isOpenNow ? 'bg-[#22C55E] animate-pulse' : 'bg-rose-500'}`} />
+          <span className="text-xs font-semibold text-[#F8FAFC]">
+            {isOpenNow ? 'Shop Open Now • 24/7 Online' : 'Shop Closed • 24/7 Online Active'}
           </span>
-          <span className="text-[10px] text-slate-400 border-l border-slate-700 pl-2">
+          <span className="text-[11px] font-mono text-[#94A3B8] border-l border-[#1E293B] pl-2">
             Melsiripura
           </span>
         </motion.div>
@@ -273,10 +268,10 @@ export default function Hero() {
           </div>
 
           {/* Slogan */}
-          <span className="text-xs sm:text-sm font-bold tracking-wider text-sky-300 uppercase block min-h-[1.3em] flex items-center justify-center lg:justify-start">
+          <span className="text-xs sm:text-sm font-bold tracking-wider text-[#22D3EE] uppercase block min-h-[1.3em] flex items-center justify-center lg:justify-start">
             <span>{sloganText}</span>
             {activeCursor === 'slogan' && (
-              <span className="inline-block w-1.5 h-3 bg-sky-300 ml-1.5 animate-pulse align-middle" />
+              <span className="inline-block w-1.5 h-3 bg-[#22D3EE] ml-1.5 animate-pulse align-middle" />
             )}
           </span>
         </motion.div>
@@ -286,12 +281,12 @@ export default function Hero() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.8, delay: 0.2 }}
-          className="text-xs sm:text-sm md:text-base text-slate-200 font-medium tracking-wide mb-5 sm:mb-6 drop-shadow-lg max-w-xl text-center lg:text-left min-h-[2.4em] sm:min-h-[1.5em] leading-relaxed px-2 sm:px-0"
+          className="text-xs sm:text-sm md:text-base text-[#94A3B8] font-medium tracking-wide mb-5 sm:mb-6 max-w-xl text-center lg:text-left min-h-[2.4em] sm:min-h-[1.5em] leading-relaxed px-2 sm:px-0"
         >
           {taglineText.startsWith('ඔබේ සියලුම ඩිජිටල් හා පරිගණක අවශ්‍යතා') ? (
             <span>
               ඔබේ සියලුම ඩිජිටල් හා පරිගණක අවශ්‍යතා{' '}
-              <span className="text-sky-400 font-bold">
+              <span className="text-[#38BDF8] font-semibold">
                 {taglineText.slice('ඔබේ සියලුම ඩිජිටල් හා පරිගණක අවශ්‍යතා '.length)}
               </span>
             </span>
@@ -299,7 +294,7 @@ export default function Hero() {
             <span>{taglineText}</span>
           )}
           {activeCursor === 'tagline' && (
-            <span className="inline-block w-1.5 h-3.5 bg-sky-400 ml-1.5 animate-pulse align-middle" />
+            <span className="inline-block w-1.5 h-3.5 bg-[#38BDF8] ml-1.5 animate-pulse align-middle" />
           )}
         </motion.p>
 
@@ -318,10 +313,10 @@ export default function Hero() {
           ].map((badge, idx) => (
             <div 
               key={idx} 
-              className="px-2.5 py-1.5 sm:px-3.5 bg-slate-900/70 backdrop-blur-xl border border-sky-500/20 rounded-xl text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm"
+              className="px-2.5 py-1.5 sm:px-3.5 bg-[#141B2A] border border-[#1F2A3F] rounded-xl text-[#F8FAFC] text-xs font-semibold flex items-center justify-center gap-1.5"
             >
               <span className="text-sm shrink-0">{badge.icon}</span> 
-              <span className="font-bold tracking-tight whitespace-nowrap">{badge.text}</span>
+              <span className="font-semibold tracking-tight whitespace-nowrap">{badge.text}</span>
             </div>
           ))}
         </motion.div>
@@ -336,7 +331,7 @@ export default function Hero() {
           {/* Button 1: Explore Services */}
           <a 
             href="#services" 
-            className="group px-7 py-3.5 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-sm transition-all shadow-lg shadow-blue-600/30 hover:shadow-blue-600/50 hover:scale-[1.02] flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+            className="group px-6 py-3 rounded-xl bg-[#3B82F6] hover:bg-[#2563EB] text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
           >
             <span>Explore Services (සේවාවන්)</span>
             <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
@@ -356,7 +351,7 @@ export default function Hero() {
                 }, 650);
               }
             }}
-            className="px-7 py-3.5 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 font-bold text-sm transition-all shadow-md hover:scale-[1.02] flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+            className="px-6 py-3 rounded-xl bg-[#22C55E]/10 hover:bg-[#22C55E]/20 border border-[#22C55E]/30 text-[#4ADE80] font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
           >
             <MessageCircle className="w-4 h-4" />
             <span>Send Message (පණිවිඩයක් එවන්න)</span>

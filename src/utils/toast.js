@@ -1,4 +1,6 @@
+import React from 'react';
 import toast from 'react-hot-toast';
+import RichToastCard from '../components/common/RichToastCard';
 
 const playSound = (type) => {
   try {
@@ -7,10 +9,10 @@ const playSound = (type) => {
     const ctx = new AudioContext();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    
+
     osc.connect(gain);
     gain.connect(ctx.destination);
-    
+
     if (type === 'error') {
       osc.type = 'square';
       osc.frequency.setValueAtTime(200, ctx.currentTime);
@@ -29,20 +31,82 @@ const playSound = (type) => {
       osc.start();
       osc.stop(ctx.currentTime + 0.4);
     }
-  } catch (e) {}
+  } catch {
+    // Ignore audio context restriction errors
+  }
+};
+
+const showRichToast = ({
+  id,
+  title,
+  message = '',
+  tone = 'info',
+  duration = 5500,
+  sound = 'success',
+  actionLabel = '',
+  onAction = null
+}) => {
+  if (sound !== 'none') {
+    playSound(sound);
+  }
+  return toast.custom(
+    (t) =>
+      React.createElement(RichToastCard, {
+        toastInstance: t,
+        title,
+        message,
+        tone,
+        actionLabel,
+        onAction
+      }),
+    { id, duration }
+  );
 };
 
 export const notify = {
-  success: (msg) => {
-    playSound('success');
-    toast.success(msg, {
-      style: { borderRadius: '10px', background: '#064e3b', color: '#fff' }
-    });
-  },
-  error: (msg) => {
-    playSound('error');
-    toast.error(msg, {
-      style: { borderRadius: '10px', background: '#7f1d1d', color: '#fff' }
-    });
-  }
+  success: (msg, options = {}) =>
+    showRichToast({
+      id: options.id,
+      title: options.title || 'Success',
+      message: msg,
+      tone: 'emerald',
+      duration: options.duration ?? 3800,
+      sound: 'success',
+      actionLabel: options.actionLabel,
+      onAction: options.onAction
+    }),
+  error: (msg, options = {}) =>
+    showRichToast({
+      id: options.id,
+      title: options.title || 'Action Required',
+      message: msg,
+      tone: 'error',
+      duration: options.duration ?? 5000,
+      sound: 'error',
+      actionLabel: options.actionLabel,
+      onAction: options.onAction
+    }),
+  info: (msg, options = {}) =>
+    showRichToast({
+      id: options.id,
+      title: options.title || 'Notice',
+      message: msg,
+      tone: 'info',
+      duration: options.duration ?? 4500,
+      sound: 'success',
+      actionLabel: options.actionLabel,
+      onAction: options.onAction
+    }),
+  warning: (msg, options = {}) =>
+    showRichToast({
+      id: options.id,
+      title: options.title || 'Warning',
+      message: msg,
+      tone: 'amber',
+      duration: options.duration ?? 5000,
+      sound: 'success',
+      actionLabel: options.actionLabel,
+      onAction: options.onAction
+    }),
+  rich: showRichToast
 };

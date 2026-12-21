@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   X, 
@@ -84,7 +84,7 @@ export default function AskServiceModal({
   return (
     <AnimatePresence>
       <div 
-        className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-4 bg-black/80 backdrop-blur-md"
+        className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-4 bg-[#0B0F17]/85 backdrop-blur-md"
         onClick={handleClose}
       >
         <motion.div
@@ -92,23 +92,23 @@ export default function AskServiceModal({
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.94, y: 15 }}
           transition={{ duration: 0.22, ease: 'easeOut' }}
-          className="bg-[#0b1c36] border border-sky-400/30 rounded-3xl p-5 sm:p-7 max-w-lg w-full shadow-[0_25px_60px_rgba(0,0,0,0.9)] relative max-h-[92vh] flex flex-col justify-between overflow-y-auto no-scrollbar"
+          className="bg-[#141B2A] border border-[#1F2A3F] rounded-2xl p-5 sm:p-7 max-w-lg w-full shadow-2xl relative max-h-[92vh] flex flex-col justify-between overflow-y-auto no-scrollbar"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
-          <div className="flex items-start justify-between pb-3.5 border-b border-slate-800">
+          <div className="flex items-start justify-between pb-3.5 border-b border-[#1E293B]">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-400 shrink-0 shadow-inner">
-                <Sparkles className="w-5 h-5 text-cyan-300" />
+              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#3B82F6]/10 border border-[#3B82F6]/25 flex items-center justify-center text-[#60A5FA] shrink-0">
+                <Sparkles className="w-5 h-5 text-[#38BDF8]" />
               </div>
               <div className="min-w-0">
-                <span className="text-[10px] font-bold text-sky-400 uppercase tracking-wider block truncate">
+                <span className="text-[10px] font-bold text-[#38BDF8] uppercase tracking-wider block truncate">
                   {serviceCategory || 'Service Inquiry'}
                 </span>
-                <h3 className="text-base sm:text-lg font-black text-white leading-tight truncate">
+                <h3 className="text-base sm:text-lg font-bold text-[#F8FAFC] leading-tight truncate">
                   Ask More Details / Prices
                 </h3>
-                <p className="text-xs font-bold text-slate-300 truncate mt-0.5">
+                <p className="text-xs font-semibold text-[#94A3B8] truncate mt-0.5">
                   {serviceTitle}
                 </p>
               </div>
@@ -117,7 +117,7 @@ export default function AskServiceModal({
             <button
               type="button"
               onClick={handleClose}
-              className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0 ml-2"
+              className="p-1.5 rounded-xl text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1A2234] transition-colors cursor-pointer shrink-0 ml-2"
               title="Close"
             >
               <X className="w-5 h-5" />
@@ -127,15 +127,15 @@ export default function AskServiceModal({
           {/* Body */}
           {isSuccess ? (
             <div className="py-8 text-center space-y-4">
-              <div className="w-16 h-16 rounded-full bg-emerald-500/20 border border-emerald-500/40 mx-auto flex items-center justify-center text-emerald-400 shadow-[0_0_25px_rgba(52,211,153,0.3)]">
+              <div className="w-16 h-16 rounded-full bg-[#22C55E]/15 border border-[#22C55E]/35 mx-auto flex items-center justify-center text-[#4ADE80]">
                 <CheckCircle2 className="w-9 h-9" />
               </div>
               <div className="space-y-1.5">
-                <h4 className="text-lg font-black text-white">
+                <h4 className="text-lg font-bold text-[#F8FAFC]">
                   ඔබගේ විමසීම සාර්ථකව ලැබුණි!
                 </h4>
-                <p className="text-xs text-slate-300 max-w-sm mx-auto leading-relaxed">
-                  <b>{serviceTitle}</b> පිළිබඳ මිල ගණන් සහ වැඩිදුර තොරතුරු සමඟ අප කණ්ඩායම විසින් ඔබගේ WhatsApp අංකය වෙත කඩිනමින් පිළිතුරු ලබා දෙනු ඇත.
+                <p className="text-xs text-[#94A3B8] max-w-sm mx-auto leading-relaxed">
+                  <b className="text-[#F8FAFC]">{serviceTitle}</b> පිළිබඳ මිල ගණන් සහ වැඩිදුර තොරතුරු සමඟ අප කණ්ඩායම විසින් ඔබගේ WhatsApp අංකය වෙත කඩිනමින් පිළිතුරු ලබා දෙනු ඇත.
                 </p>
               </div>
 
@@ -143,7 +143,7 @@ export default function AskServiceModal({
                 <button
                   type="button"
                   onClick={handleClose}
-                  className="px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 active:bg-sky-700 text-white text-xs font-bold transition-colors cursor-pointer shadow-sm"
+                  className="px-6 py-2.5 rounded-xl bg-[#3B82F6] hover:bg-[#2563EB] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   හරි (Done)
                 </button>
@@ -152,34 +152,31 @@ export default function AskServiceModal({
           ) : (
             <div className="space-y-4 py-4">
               
-              {/* ======================================================== */}
-              {/* INSTANT CALL BANNER                                      */}
-              {/* Clean, single-line, perfectly aligned layout             */}
-              {/* ======================================================== */}
-              <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-[#07172f] via-[#092040] to-[#07172f] border border-sky-400/30 shadow-md">
+              {/* INSTANT CALL BANNER */}
+              <div className="p-3.5 sm:p-4 rounded-xl bg-[#0F1521] border border-[#1E293B]">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center text-emerald-400 shrink-0">
-                      <PhoneCall className="w-4 h-4 text-emerald-400" />
+                    <div className="w-10 h-10 rounded-xl bg-[#22C55E]/10 border border-[#22C55E]/25 flex items-center justify-center text-[#4ADE80] shrink-0">
+                      <PhoneCall className="w-4 h-4 text-[#4ADE80]" />
                     </div>
                     <div className="min-w-0">
-                      <span className="text-[11px] font-bold text-sky-300 block truncate">
+                      <span className="text-[11px] font-semibold text-[#38BDF8] block truncate">
                         ඉක්මනින් දැනගැනීමට අමතන්න
                       </span>
                       <a
                         href="tel:+94719989000"
-                        className="text-sm sm:text-base font-black font-mono text-white hover:text-emerald-400 transition-colors whitespace-nowrap block tracking-wide"
+                        className="text-sm sm:text-base font-bold font-mono tabular-nums text-[#F8FAFC] hover:text-[#4ADE80] transition-colors whitespace-nowrap block tracking-wide"
                       >
                         +94 71 998 9000
                       </a>
                     </div>
                   </div>
 
-                  {/* WhatsApp Call / Direct Connect Button (Clean Plain Professional Solid Color) */}
+                  {/* WhatsApp Call / Direct Connect Button */}
                   <button
                     type="button"
                     onClick={handleWhatsAppCall}
-                    className="px-4 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#20ba59] active:bg-[#1da850] text-slate-950 text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer shrink-0 shadow-sm"
+                    className="px-4 py-2.5 rounded-xl bg-[#22C55E] hover:bg-[#16A34A] text-slate-950 text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer shrink-0"
                     title="WhatsApp Call (+94 71 998 9000)"
                   >
                     <WhatsAppIcon className="w-4 h-4 text-slate-950 shrink-0" />
@@ -191,62 +188,62 @@ export default function AskServiceModal({
               {/* Inquiry Form */}
               <form onSubmit={handleSubmit} className="space-y-3.5">
                 <div>
-                  <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1">
+                  <label className="text-[11px] font-bold text-[#94A3B8] uppercase tracking-wider block mb-1">
                     Your Name (නම) *
                   </label>
                   <div className="relative">
-                    <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <User className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       required
                       placeholder="e.g. කසුන් පෙරේරා / Kasun Perera"
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                      className="w-full bg-slate-950/80 text-slate-100 text-xs pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-700/80 focus:border-sky-500 outline-none transition-colors"
+                      className="w-full bg-[#1A2234] text-[#F8FAFC] placeholder-[#64748B] text-xs pl-10 pr-3.5 py-2.5 rounded-xl border border-[#2A354D] focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/30 outline-none transition-colors"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1">
+                  <label className="text-[11px] font-bold text-[#94A3B8] uppercase tracking-wider block mb-1">
                     WhatsApp Number (දුරකථන අංකය) *
                   </label>
                   <div className="relative">
-                    <Phone className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <Phone className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="tel"
                       required
                       placeholder="07x xxx xxxx"
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                      className="w-full bg-slate-950/80 text-slate-100 text-xs pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-700/80 focus:border-sky-500 outline-none transition-colors font-mono"
+                      className="w-full bg-[#1A2234] text-[#F8FAFC] placeholder-[#64748B] text-xs pl-10 pr-3.5 py-2.5 rounded-xl border border-[#2A354D] focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/30 outline-none transition-colors font-mono tabular-nums"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1">
+                  <label className="text-[11px] font-bold text-[#94A3B8] uppercase tracking-wider block mb-1">
                     Requirements / Details (අවශ්‍යතාවය හෝ විමසීම) *
                   </label>
                   <div className="relative">
-                    <MessageSquare className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+                    <MessageSquare className="w-4 h-4 text-[#64748B] absolute left-3.5 top-3" />
                     <textarea
                       rows={3}
                       required
                       placeholder={`මට ${serviceTitle} පිළිබඳ මිල ගණන් සහ විස්තර දැනගැනීමට අවශ්‍යයි...`}
                       value={formData.details}
                       onChange={(e) => setFormData({ ...formData, details: e.target.value })}
-                      className="w-full bg-slate-950/80 text-slate-100 text-xs pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-700/80 focus:border-sky-500 outline-none resize-none transition-colors leading-relaxed"
+                      className="w-full bg-[#1A2234] text-[#F8FAFC] placeholder-[#64748B] text-xs pl-10 pr-3.5 py-2.5 rounded-xl border border-[#2A354D] focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/30 outline-none resize-none transition-colors leading-relaxed"
                     />
                   </div>
                 </div>
 
-                {/* Submit Action (Clean Plain Professional Solid Color) */}
-                <div className="pt-3 border-t border-slate-800 flex items-center justify-end">
+                {/* Submit Action */}
+                <div className="pt-3 border-t border-[#1E293B] flex items-center justify-end">
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 active:bg-sky-700 text-white text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-sm disabled:opacity-50"
+                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#3B82F6] hover:bg-[#2563EB] text-white text-xs font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                   >
                     {submitting ? (
                       <span>යොමු වෙමින්...</span>

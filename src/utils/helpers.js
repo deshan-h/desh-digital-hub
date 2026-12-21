@@ -76,3 +76,15 @@ export const getSaleGrossIncome = (sale) => {
   if (!sale) return 0;
   return Number(sale.amount || 0) - getSaleDirectCost(sale);
 };
+
+/**
+ * Value contributed to Today's Sales counter:
+ * PC repairs contribute net profit (amount - cost); regular POS sales contribute full amount.
+ */
+export const getSaleTodayValue = (sale) => {
+  if (!sale) return 0;
+  if (sale.isRepair) {
+    return Math.max(0, Number(sale.amount || 0) - Number(sale.cost || 0));
+  }
+  return Number(sale.amount || 0);
+};
