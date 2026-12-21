@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef, lazy, Suspense } from 'react';
 import {
   ShoppingCart,
   Plus,
@@ -20,12 +20,13 @@ import {
   Eye
 } from 'lucide-react';
 import { notify } from '../../utils/toast';
-import InvoicePreviewModal from '../../components/common/InvoicePreviewModal';
+const InvoicePreviewModal = lazy(() => import('../../components/common/InvoicePreviewModal'));
 import {
   salesService,
   categoryService,
   pendingOrderService,
-  settingsService
+  settingsService,
+  customerService
 } from '../../services/supabaseService';
 import DeleteConfirmModal from '../../components/DeleteConfirmModal';
 import { POSItemsGrid, CustomerInput } from './POSComponents';
@@ -182,19 +183,71 @@ export default function POS({
 
   // Favorite Customers
   const [cachedFavoriteCustomers] = useState(readCachedFavoriteCustomers);
+  const [favOverrides, setFavOverrides] = useState({});
+
+  const effectiveCustomersList = useMemo(() => {
+    if (!customersList || customersList.length === 0) return customersList;
+    return customersList.map((c) => {
+      const key = c.name?.trim().toLowerCase();
+      if (key && favOverrides[key] !== undefined) {
+        return { ...c, mostVisited: favOverrides[key] };
+      }
+      return c;
+    });
+  }, [customersList, favOverrides]);
+
   const favoriteCustomerNames = useMemo(() => {
-    if (customersList && customersList.length > 0) {
-      return customersList.filter((c) => c.mostVisited).map((c) => c.name);
+    if (effectiveCustomersList && effectiveCustomersList.length > 0) {
+      return effectiveCustomersList.filter((c) => c.mostVisited).map((c) => c.name);
     }
     return cachedFavoriteCustomers;
-  }, [customersList, cachedFavoriteCustomers]);
+  }, [effectiveCustomersList, cachedFavoriteCustomers]);
+
+  const handleToggleCustomerFavorite = useCallback(async (target) => {
+    const rawName = typeof target === 'string' ? target : target?.name;
+    const cleanName = (rawName || '').trim();
+    if (!cleanName || cleanName.toLowerCase() === 'no name provided') return;
+
+    const key = cleanName.toLowerCase();
+    const matched = (typeof target === 'object' && target?.id)
+      ? target
+      : effectiveCustomersList.find((c) => c.name?.trim().toLowerCase() === key);
+
+    const currentStatus = matched
+      ? Boolean(matched.mostVisited)
+      : favoriteCustomerNames.some((n) => n?.trim().toLowerCase() === key);
+    const nextStatus = !currentStatus;
+
+    setFavOverrides((prev) => ({ ...prev, [key]: nextStatus }));
+    try {
+      if (matched?.id) {
+        await customerService.updateCustomer(matched.id, { mostVisited: nextStatus });
+      } else {
+        await customerService.createCustomer({
+          name: cleanName,
+          phone: whatsappNumber || '',
+          mostVisited: nextStatus
+        });
+      }
+      notify.success(nextStatus ? `${cleanName} added to favorites` : `${cleanName} removed from favorites`);
+      if (refreshPOSData) await refreshPOSData();
+    } catch (err) {
+      setFavOverrides((prev) => {
+        const copy = { ...prev };
+        delete copy[key];
+        return copy;
+      });
+      console.error(err);
+      notify.error('Failed to update favorite customer');
+    }
+  }, [effectiveCustomersList, favoriteCustomerNames, whatsappNumber, refreshPOSData]);
 
   useEffect(() => {
-    if (customersList && customersList.length > 0) {
-      const dbFavs = customersList.filter((c) => c.mostVisited).map((c) => c.name);
+    if (effectiveCustomersList && effectiveCustomersList.length > 0) {
+      const dbFavs = effectiveCustomersList.filter((c) => c.mostVisited).map((c) => c.name);
       localStorage.setItem('favoriteCustomers', JSON.stringify(dbFavs));
     }
-  }, [customersList]);
+  }, [effectiveCustomersList]);
 
   // Favorite Items
   const [favoriteItemIds, setFavoriteItemIds] = useState(() => {
@@ -946,75 +999,46 @@ export default function POS({
               cart={cart}
             />
           </div>
+        </div>
 
-          {/* Customer Details Box (Placed Under POS Items Box) */}
-          <div className="relative z-30 bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] p-3 space-y-2 shrink-0">
-            <div className="flex items-center justify-between">
+        {/* ======================================================== */}
+        {/* RIGHT SIDE: Customer -> Current Sale -> Payment & Bill   */}
+        {/* ======================================================== */}
+        <div className="lg:col-span-5 xl:col-span-4 flex flex-col gap-3 h-full min-h-0 overflow-visible">
+          {/* Customer Details Bar (Top of Right Column) */}
+          <div className="relative z-40 bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] p-3 space-y-2 shrink-0">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-[#F8FAFC]">
                 Customer Details <span className="text-rose-400">*</span>
               </span>
-              {currentCustomerArrears > 0 && (
-                <span className="text-[11px] font-medium font-mono text-rose-400 bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 rounded-md">
-                  Due: Rs {currentCustomerArrears.toFixed(0)}
-                </span>
-              )}
+              <div className="flex items-center gap-1.5">
+                {currentCustomerArrears > 0 && (
+                  <span className="text-[11px] font-medium font-mono tabular-nums text-rose-400 bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 rounded-md">
+                    Due: Rs {currentCustomerArrears.toFixed(0)}
+                  </span>
+                )}
+                {currentCustomerAdvance > 0 && (
+                  <span className="text-[11px] font-medium font-mono tabular-nums text-[#4ADE80] bg-[#22C55E]/15 border border-[#22C55E]/30 px-2 py-0.5 rounded-md">
+                    Adv: Rs {currentCustomerAdvance.toFixed(0)}
+                  </span>
+                )}
+              </div>
             </div>
 
             <CustomerInput
               customerName={customerName}
               setCustomerName={setCustomerName}
-              customersList={customersList}
+              customersList={effectiveCustomersList}
               whatsappNumber={whatsappNumber}
               setWhatsappNumber={setWhatsappNumber}
               isCredit={isCredit}
               favoriteCustomers={favoriteCustomerNames}
+              onToggleFavorite={handleToggleCustomerFavorite}
+              dropdownDirection="down"
             />
-
-            {/* Favorite Customers Quick-Pill Selection across full available bar width */}
-            {favoriteCustomerNames.length > 0 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 w-full scroll-smooth">
-                <span className="text-[11px] font-medium text-[#94A3B8] flex items-center gap-1 shrink-0 pr-0.5">
-                  <Star className="w-3 h-3 fill-amber-300 text-amber-300" />
-                  <span>Favs:</span>
-                </span>
-                {favoriteCustomerNames.map((name, i) => {
-                  const isSelected = customerName?.toLowerCase() === name.toLowerCase();
-                  return (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => {
-                        if (isSelected) {
-                          setCustomerName('');
-                          setWhatsappNumber('');
-                        } else {
-                          setCustomerName(name);
-                          const matched = customersList.find((c) => c.name?.toLowerCase() === name.toLowerCase());
-                          if (matched && matched.phone && !whatsappNumber) {
-                            setWhatsappNumber(matched.phone);
-                          }
-                        }
-                      }}
-                      className={`text-[11px] font-medium px-2.5 py-1 rounded-lg border transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 ${
-                        isSelected
-                          ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#60A5FA]'
-                          : 'bg-[#1A2234] border-[#2A354D] text-[#CBD5E1] hover:text-[#F8FAFC] hover:border-[#3B82F6]/40'
-                      }`}
-                    >
-                      {name}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
           </div>
-        </div>
 
-        {/* ======================================================== */}
-        {/* RIGHT SIDE: Current Sale -> Payment & Bill               */}
-        {/* ======================================================== */}
-        <div className="lg:col-span-5 xl:col-span-4 flex flex-col gap-3 h-full min-h-0 overflow-hidden">
-          {/* BOX 1: Current Order / Cart Box (Top Right) */}
+          {/* BOX 1: Current Order / Cart Box (Middle Right) */}
           <div className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] flex-1 min-h-0 flex flex-col overflow-hidden">
             <div className="px-3.5 py-2.5 bg-[#0F1521] border-b border-[#1E293B] flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
@@ -1497,12 +1521,16 @@ export default function POS({
       </div>
 
       {/* Modals */}
-      <InvoicePreviewModal
-        isOpen={!!previewInvoice}
-        onClose={() => setPreviewInvoice(null)}
-        invoiceData={previewInvoice}
-        options={previewOptions}
-      />
+      <Suspense fallback={null}>
+        {previewInvoice && (
+          <InvoicePreviewModal
+            isOpen={!!previewInvoice}
+            onClose={() => setPreviewInvoice(null)}
+            invoiceData={previewInvoice}
+            options={previewOptions}
+          />
+        )}
+      </Suspense>
 
       <DeleteConfirmModal
         isOpen={!!pendingToDelete}

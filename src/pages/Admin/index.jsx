@@ -8,8 +8,8 @@ import {
   pendingOrderService,
   inquiryService 
 } from '../../services/supabaseService';
-import { format } from 'date-fns';
 import { parseTimestamp, getSaleTodayValue } from '../../utils/helpers';
+import { getCachedValue } from '../../utils/memoryCache';
 import { notify } from '../../utils/toast';
 import { useSmartNotifications } from '../../hooks/useSmartNotifications';
 
@@ -85,7 +85,7 @@ export default function Admin() {
       // Ignore sessionStorage errors
     }
   }, []);
-  const [salesHistory, setSalesHistory] = useState(() => safeCacheGet('salesHistory', []));
+  const [salesHistory, setSalesHistory] = useState(() => getCachedValue('sales:365:1500') || []);
 
   const todaySalesList = useMemo(() => {
     const todayStr = new Date().toDateString();
@@ -95,11 +95,11 @@ export default function Admin() {
   const todaySalesSum = useMemo(() => {
     return todaySalesList.reduce((sum, s) => sum + getSaleTodayValue(s), 0);
   }, [todaySalesList]);
-  const [customersList, setCustomersList] = useState(() => safeCacheGet('customersList', []));
+  const [customersList, setCustomersList] = useState(() => getCachedValue('customers:1500') || []);
   const [posCategories, setPosCategories] = useState(() => safeCacheGet('posCategories', []));
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [totalPendingDues, setTotalPendingDues] = useState(() => safeCacheGet('totalPendingDues', 0));
-  const [customerDuesList, setCustomerDuesList] = useState(() => safeCacheGet('customerDuesList', []));
+  const [customerDuesList, setCustomerDuesList] = useState(() => getCachedValue('dues:1000') || []);
 
   // POS State
   const [cart, setCart] = useState([]);
@@ -263,30 +263,10 @@ export default function Admin() {
   }, []);
 
   // 2. Fetch Sales Data
-  async function fetchSales() {
+  async function fetchSales({ force = true } = {}) {
     try {
-      const sales = await salesService.getSales();
-      const aggregatedData = {};
-
-      sales.forEach((data) => {
-        if (data.timestamp) {
-          const dateStr = format(parseTimestamp(data.timestamp), 'MMM dd');
-          if (!aggregatedData[dateStr]) aggregatedData[dateStr] = 0;
-          aggregatedData[dateStr] += Number(data.amount);
-        }
-      });
-
+      const sales = await salesService.getSales({ force });
       setSalesHistory(sales);
-      // Cache only recent 250 records in localStorage to avoid exceeding quota and blocking UI
-      safeCacheSet('salesHistory', sales.slice(0, 250));
-
-      // Format chart data for recharts
-      const formattedChartData = Object.keys(aggregatedData).map(date => ({
-        date,
-        revenue: aggregatedData[date]
-      })).reverse(); // Oldest to newest for the chart
-
-      safeCacheSet('chartData', formattedChartData.slice(-60));
     } catch (error) {
       console.error("Error fetching sales: ", error);
     }
@@ -353,7 +333,6 @@ export default function Admin() {
       setTotalPendingDues(total);
       safeCacheSet('totalPendingDues', total);
       setCustomerDuesList(duesList);
-      safeCacheSet('customerDuesList', duesList.slice(0, 250));
     } catch (error) {
       console.error("Error fetching customer dues:", error);
     }
@@ -363,7 +342,6 @@ export default function Admin() {
     try {
       const data = await customerService.getCustomers();
       setCustomersList(data);
-      safeCacheSet('customersList', data);
     } catch (error) {
       console.error("Error fetching customers list:", error);
     }
@@ -530,54 +508,38 @@ export default function Admin() {
         return cleanItem;
       });
 
-      if (saleAmount > 0) {
-        const discountTag = discountPercent !== null && discountPercent !== undefined
-          ? ` [Discount: ${discountPercent}%]` 
-          : (Number(discount) > 0 ? ` [Discount: Rs ${Number(discount).toFixed(2)}]` : '');
+      const discountTag = discountPercent !== null && discountPercent !== undefined
+        ? ` [Discount: ${discountPercent}%]`
+        : (Number(discount) > 0 ? ` [Discount: Rs ${Number(discount).toFixed(2)}]` : '');
 
-        await salesService.createSale({
-          amount: saleAmount,
-          discount: Number(discount),
-          description: description + discountTag + (amountDeductedFromAdvance > 0 ? ` (Rs ${amountDeductedFromAdvance.toFixed(2)} from Advance)` : '') + (paymentToAdd > 0 && paymentToAdd <= currentArrears ? ` (Incl. Rs ${paymentToAdd.toFixed(2)} Arrears Payment)` : '') + (keepChangeAsAdvance && (actualCash - remainingBill - Math.min(actualCash - remainingBill, currentArrears)) > 0 ? ` (+ Rs ${(actualCash - remainingBill - Math.min(actualCash - remainingBill, currentArrears)).toFixed(2)} Advance Retained)` : '') + (!keepChangeAsAdvance && (currentAdvance - amountDeductedFromAdvance) > 0 ? ` (Refunded Rs ${(currentAdvance - amountDeductedFromAdvance).toFixed(2)} Advance)` : '') + (isCredit ? ` (Partial)` : ''),
-          cartItems: cleanCartItems,
-          customerName: finalCustomerName,
-          customerPhone: whatsappNumber || '',
-          isCredit: false,
-          userId: user?.id || user?.uid || 'system'
-        });
-      }
+      const saleDescription = saleAmount > 0
+        ? description + discountTag + (amountDeductedFromAdvance > 0 ? ` (Rs ${amountDeductedFromAdvance.toFixed(2)} from Advance)` : '') + (paymentToAdd > 0 && paymentToAdd <= currentArrears ? ` (Incl. Rs ${paymentToAdd.toFixed(2)} Arrears Payment)` : '') + (keepChangeAsAdvance && (actualCash - remainingBill - Math.min(actualCash - remainingBill, currentArrears)) > 0 ? ` (+ Rs ${(actualCash - remainingBill - Math.min(actualCash - remainingBill, currentArrears)).toFixed(2)} Advance Retained)` : '') + (!keepChangeAsAdvance && (currentAdvance - amountDeductedFromAdvance) > 0 ? ` (Refunded Rs ${(currentAdvance - amountDeductedFromAdvance).toFixed(2)} Advance)` : '') + (isCredit ? ` (Partial)` : '')
+        : '';
 
-      if (pendingToAdd > 0) {
-        await duesService.createDue({
-          customerName: finalCustomerName,
-          phone: whatsappNumber || '',
-          area: '',
-          amount: pendingToAdd,
-          status: 'Pending',
-          description: description
-        });
-      }
+      const paymentDueDesc = 'Payment Received' + (keepChangeAsAdvance && (actualCash - remainingBill - Math.min(actualCash - remainingBill, currentArrears)) > 0 ? ' (Includes Advance)' : '');
 
-      if (paymentToAdd > 0) {
-        await duesService.createDue({
-          customerName: finalCustomerName,
-          phone: whatsappNumber || '',
-          area: '',
-          amount: paymentToAdd,
-          status: 'Paid',
-          type: 'Payment',
-          description: 'Payment Received' + (keepChangeAsAdvance && (actualCash - remainingBill - Math.min(actualCash - remainingBill, currentArrears)) > 0 ? ' (Includes Advance)' : '')
-        });
-      }
-
-      if (pendingToAdd > 0 || paymentToAdd > 0) {
-        fetchCustomerDues();
-      }
+      await salesService.completePosCheckout({
+        customerName: finalCustomerName,
+        customerPhone: whatsappNumber || '',
+        saleAmount,
+        discount: Number(discount),
+        description: saleDescription,
+        cartItems: cleanCartItems,
+        isCredit: false,
+        userId: user?.id || user?.uid || 'system',
+        pendingDueAmount: pendingToAdd,
+        pendingDueDescription: description,
+        paymentDueAmount: paymentToAdd,
+        paymentDueDescription: paymentDueDesc
+      });
 
       setCart([]);
       notify.success('Checkout successful!');
-      fetchSales(); 
-      fetchCustomersList();
+      await Promise.all([
+        fetchSales({ force: true }),
+        fetchCustomersList(),
+        (pendingToAdd > 0 || paymentToAdd > 0) ? fetchCustomerDues() : Promise.resolve()
+      ]);
       return true;
     } catch (error) {
       console.error("Error adding sale: ", error);

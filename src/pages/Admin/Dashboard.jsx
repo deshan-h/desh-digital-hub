@@ -5,6 +5,7 @@ import { visitTracker } from '../../services/visitTracker';
 import { PublicVisitsBentoWidget, DailyNewCustomersWidget, BestDayOfWeekWidget, BarCustomTooltip, CustomTooltip } from './DashboardComponents';
 import { formatDistanceToNow } from 'date-fns';
 import { parseTimestamp, getSaleGrossIncome, getSaleDirectCost } from '../../utils/helpers';
+import { getCachedValue } from '../../utils/memoryCache';
 import {
   RefreshCw, PieChart as PieChartIcon, ChevronDown, ChevronRight,
   Zap, AlertTriangle, MessageSquare, Wallet, TrendingUp, Clock, Users, Layers
@@ -86,34 +87,14 @@ export default function Dashboard({
   customersList: propCustomersList = [],
   fetchCustomersList
 }) {
-  const [expenses, setExpenses] = useState(() => {
-    try {
-      const savedExpenses = localStorage.getItem('dashboardExpenses');
-      return savedExpenses ? JSON.parse(savedExpenses) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [expenses, setExpenses] = useState(() => getCachedValue('expenses:1000') || []);
   const [refreshedInquiries, setRefreshedInquiries] = useState(null);
-  const [loading, setLoading] = useState(() => {
-    try {
-      return !localStorage.getItem('dashboardExpenses');
-    } catch {
-      return true;
-    }
-  });
+  const [loading, setLoading] = useState(() => !getCachedValue('expenses:1000'));
   const [lastRefreshed, setLastRefreshed] = useState(() => localStorage.getItem('dashboardLastRefreshed') || null);
   const [expandedCats, setExpandedCats] = useState({});
   const [summaryTimeFilter, setSummaryTimeFilter] = useState('this_month');
   const [publicVisits, setPublicVisits] = useState([]);
-  const [internalCustomers, setInternalCustomers] = useState(() => {
-    try {
-      const saved = localStorage.getItem('customersList');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [internalCustomers, setInternalCustomers] = useState(() => getCachedValue('customers:1500') || []);
   const [bestDayMetric, setBestDayMetric] = useState('sales'); // 'sales' | 'avg' | 'bills'
   const [widgetCategoryFilter, setWidgetCategoryFilter] = useState('all'); // 'all' | 'financials' | 'timing' | 'customers' | 'catalog'
 
@@ -150,7 +131,6 @@ export default function Dashboard({
 
         if (expensesData) {
           setExpenses(expensesData);
-          safeSetStorage('dashboardExpenses', JSON.stringify(expensesData.slice(0, 250)));
         }
         const now = new Date().toISOString();
         setLastRefreshed(now);
@@ -177,17 +157,15 @@ export default function Dashboard({
         fetchCustomerDues ? fetchCustomerDues() : Promise.resolve(),
         fetchCustomersList
           ? fetchCustomersList()
-          : customerService.getCustomers().then((custsData) => {
+          : customerService.getCustomers({ force: true }).then((custsData) => {
               if (custsData) {
                 setInternalCustomers(custsData);
-                safeSetStorage('customersList', JSON.stringify(custsData.slice(0, 250)));
               }
             }).catch((err) => console.error('Error fetching customers:', err))
       ]);
 
       if (expensesData) {
         setExpenses(expensesData);
-        safeSetStorage('dashboardExpenses', JSON.stringify(expensesData.slice(0, 250)));
       }
       if (inqData) setRefreshedInquiries(inqData);
       if (visitsHistory) setPublicVisits(visitsHistory);
@@ -248,8 +226,16 @@ export default function Dashboard({
       refreshVisits();
     });
 
-    // 4. Lightweight 60-second fallback polling (Realtime + BroadcastChannel handle live updates)
-    const interval = setInterval(refreshVisits, 60000);
+    // 4. Visibility-aware 60-second fallback polling (Realtime + BroadcastChannel handle live updates)
+    const refreshIfVisible = () => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+        refreshVisits();
+      }
+    };
+    const interval = setInterval(refreshIfVisible, 60000);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', refreshIfVisible);
+    }
 
     return () => {
       isMounted = false;
@@ -257,6 +243,9 @@ export default function Dashboard({
       window.removeEventListener('storage', handleStorageChange);
       if (unsubscribe) unsubscribe();
       clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', refreshIfVisible);
+      }
     };
   }, []);
 

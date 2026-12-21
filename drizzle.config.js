@@ -60,7 +60,8 @@ export default defineConfig({
     'pending_orders',
     'pos_categories',
     'repairs',
-    'settings'
+    'settings',
+    'inquiries'
   ],
   dbCredentials: {
     url: normalizePostgresUrl(readEnvDatabaseUrl())

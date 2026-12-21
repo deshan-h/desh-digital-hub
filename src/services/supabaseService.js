@@ -1,4 +1,5 @@
 import { supabase } from '../config/supabase';
+import { cachedFetch, invalidateCache, clearAllCache } from '../utils/memoryCache';
 
 // ==========================================
 // 1. AUTH SERVICE
@@ -19,6 +20,7 @@ export const authService = {
   },
 
   async logout() {
+    clearAllCache();
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
   },
@@ -48,22 +50,29 @@ export const authService = {
 // 2. CUSTOMERS SERVICE
 // ==========================================
 export const customerService = {
-  async getCustomers() {
-    const { data, error } = await supabase
-      .from('customers')
-      .select('*')
-      .order('name', { ascending: true });
-    
-    if (error) throw error;
-    return (data || []).map(c => ({
-      id: c.id,
-      name: c.name,
-      phone: c.phone || '',
-      area: c.area || '',
-      mostVisited: Boolean(c.most_visited),
-      timestamp: c.created_at,
-      createdAt: c.created_at
-    }));
+  async getCustomers({ limit = 1500, force = false } = {}) {
+    return cachedFetch(
+      `customers:${limit}`,
+      async () => {
+        const { data, error } = await supabase
+          .from('customers')
+          .select('id, name, phone, area, most_visited, created_at')
+          .order('name', { ascending: true })
+          .limit(limit);
+
+        if (error) throw error;
+        return (data || []).map(c => ({
+          id: c.id,
+          name: c.name,
+          phone: c.phone || '',
+          area: c.area || '',
+          mostVisited: Boolean(c.most_visited),
+          timestamp: c.created_at,
+          createdAt: c.created_at
+        }));
+      },
+      { ttlMs: 30000, force }
+    );
   },
 
   async createCustomer({ name, phone = '', area = '', mostVisited = false }) {
@@ -75,10 +84,11 @@ export const customerService = {
         area: (area || '').trim(),
         most_visited: Boolean(mostVisited)
       })
-      .select()
+      .select('id, name, phone, area, most_visited, created_at')
       .single();
 
     if (error) throw error;
+    invalidateCache('customers:');
     return {
       id: data.id,
       name: data.name,
@@ -104,6 +114,7 @@ export const customerService = {
       .single();
 
     if (error) throw error;
+    invalidateCache('customers:');
     return data;
   },
 
@@ -114,6 +125,7 @@ export const customerService = {
       .eq('id', id);
 
     if (error) throw error;
+    invalidateCache('customers:');
     return true;
   },
 
@@ -131,6 +143,7 @@ export const customerService = {
     if (existing) {
       if (phone && !existing.phone) {
         await supabase.from('customers').update({ phone: phone.trim() }).eq('id', existing.id);
+        invalidateCache('customers:');
       }
       return existing.id;
     }
@@ -150,6 +163,7 @@ export const customerService = {
       console.error('Error auto-creating customer:', error);
       return null;
     }
+    invalidateCache('customers:');
     return created.id;
   }
 };
@@ -157,40 +171,161 @@ export const customerService = {
 // ==========================================
 // 3. SALES SERVICE
 // ==========================================
-export const salesService = {
-  async getSales() {
-    const { data, error } = await supabase
-      .from('view_daily_sales')
-      .select('*')
-      .order('created_at', { ascending: false });
+function mapSaleRow(s) {
+  const cartItems = s.cart_items || s.cartItems || [];
+  const desc = s.description || '';
+  const isRepair = desc.toLowerCase().startsWith('repair payment:') || cartItems.some(i => i?.isRepairItem);
+  const repairCost = isRepair
+    ? cartItems.reduce((sum, item) => sum + Number(item?.cost || 0) * Number(item?.qty || 1), 0)
+    : 0;
+  return {
+    id: s.id,
+    amount: Number(s.amount),
+    discount: Number(s.discount || 0),
+    description: desc,
+    cartItems,
+    isRepair,
+    cost: repairCost,
+    isCredit: Boolean(s.is_credit ?? s.isCredit),
+    isAccountSettlement: Boolean(s.is_account_settlement ?? s.isAccountSettlement),
+    userId: s.user_id ?? s.userId,
+    customerId: s.customer_id ?? s.customerId,
+    customerName: s.customer_name || s.customerName || 'No Name Provided',
+    customerPhone: s.customer_phone || s.customerPhone || '',
+    customerArea: s.customer_area || s.customerArea || '',
+    timestamp: s.created_at || s.timestamp,
+    createdAt: s.created_at || s.createdAt
+  };
+}
 
-    if (error) throw error;
-    return (data || []).map(s => {
-      const cartItems = s.cart_items || [];
-      const desc = s.description || '';
-      const isRepair = desc.toLowerCase().startsWith('repair payment:') || cartItems.some(i => i?.isRepairItem);
-      const repairCost = isRepair
-        ? cartItems.reduce((sum, item) => sum + Number(item?.cost || 0) * Number(item?.qty || 1), 0)
-        : 0;
-      return {
-        id: s.id,
-        amount: Number(s.amount),
-        discount: Number(s.discount || 0),
-        description: desc,
+export const salesService = {
+  async getSales({ sinceDays = 365, limit = 1500, force = false } = {}) {
+    return cachedFetch(
+      `sales:${sinceDays ?? 'all'}:${limit}`,
+      async () => {
+        let query = supabase
+          .from('view_daily_sales')
+          .select('id, amount, discount, description, cart_items, is_credit, is_account_settlement, user_id, created_at, customer_id, customer_name, customer_phone, customer_area')
+          .order('created_at', { ascending: false })
+          .limit(limit);
+
+        if (sinceDays && Number(sinceDays) > 0) {
+          const cutoff = new Date(Date.now() - Number(sinceDays) * 24 * 60 * 60 * 1000).toISOString();
+          query = query.gte('created_at', cutoff);
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+        return (data || []).map(mapSaleRow);
+      },
+      { ttlMs: 15000, force }
+    );
+  },
+
+  /**
+   * Single-transaction POS checkout via Postgres RPC (customer upsert + sale + customer dues).
+   * Falls back cleanly to sequential inserts if RPC hasn't been deployed yet.
+   */
+  async completePosCheckout({
+    customerName = 'No Name Provided',
+    customerPhone = '',
+    saleAmount = 0,
+    discount = 0,
+    description = '',
+    cartItems = [],
+    isCredit = false,
+    isAccountSettlement = false,
+    userId = 'system',
+    pendingDueAmount = 0,
+    pendingDueDescription = '',
+    paymentDueAmount = 0,
+    paymentDueDescription = 'Payment Received'
+  }) {
+    const cleanName = (customerName || '').trim() || 'No Name Provided';
+    const cleanPhone = (customerPhone || '').trim();
+
+    try {
+      const { data, error } = await supabase.rpc('complete_pos_sale', {
+        p_customer_name: cleanName,
+        p_customer_phone: cleanPhone,
+        p_sale_amount: Number(saleAmount || 0),
+        p_discount: Number(discount || 0),
+        p_description: description || '',
+        p_cart_items: cartItems || [],
+        p_is_credit: Boolean(isCredit),
+        p_is_account_settlement: Boolean(isAccountSettlement),
+        p_user_id: userId || 'system',
+        p_pending_due_amount: Number(pendingDueAmount || 0),
+        p_pending_due_description: pendingDueDescription || description || '',
+        p_payment_due_amount: Number(paymentDueAmount || 0),
+        p_payment_due_description: paymentDueDescription || 'Payment Received'
+      });
+
+      if (!error && data) {
+        invalidateCache('sales:');
+        invalidateCache('customers:');
+        if (Number(pendingDueAmount || 0) > 0 || Number(paymentDueAmount || 0) > 0) {
+          invalidateCache('dues:');
+        }
+        return {
+          customerId: data.customerId || null,
+          sale: data.sale ? mapSaleRow(data.sale) : null
+        };
+      }
+
+      if (error && !String(error.message || '').toLowerCase().includes('complete_pos_sale')) {
+        throw error;
+      }
+    } catch (rpcErr) {
+      if (!String(rpcErr?.message || '').toLowerCase().includes('complete_pos_sale')) {
+        throw rpcErr;
+      }
+    }
+
+    let createdSale = null;
+    if (Number(saleAmount || 0) > 0) {
+      createdSale = await this.createSale({
+        amount: saleAmount,
+        discount,
+        description,
         cartItems,
-        isRepair,
-        cost: repairCost,
-        isCredit: Boolean(s.is_credit),
-        isAccountSettlement: Boolean(s.is_account_settlement),
-        userId: s.user_id,
-        customerId: s.customer_id,
-        customerName: s.customer_name || 'No Name Provided',
-        customerPhone: s.customer_phone || '',
-        customerArea: s.customer_area || '',
-        timestamp: s.created_at,
-        createdAt: s.created_at
-      };
-    });
+        customerName: cleanName,
+        customerPhone: cleanPhone,
+        isCredit,
+        isAccountSettlement,
+        userId
+      });
+    }
+
+    if (Number(pendingDueAmount || 0) > 0) {
+      await duesService.createDue({
+        customerName: cleanName,
+        phone: cleanPhone,
+        area: '',
+        amount: pendingDueAmount,
+        status: 'Pending',
+        description: pendingDueDescription || description,
+        linkedSaleId: createdSale?.id || null
+      });
+    }
+
+    if (Number(paymentDueAmount || 0) > 0) {
+      await duesService.createDue({
+        customerName: cleanName,
+        phone: cleanPhone,
+        area: '',
+        amount: paymentDueAmount,
+        status: 'Paid',
+        type: 'Payment',
+        description: paymentDueDescription || 'Payment Received',
+        linkedSaleId: createdSale?.id || null
+      });
+    }
+
+    return {
+      customerId: createdSale?.customer_id || createdSale?.customerId || null,
+      sale: createdSale
+    };
   },
 
   async createSale({
@@ -225,6 +360,7 @@ export const salesService = {
       .single();
 
     if (error) throw error;
+    invalidateCache('sales:');
     return {
       id: data.id,
       ...data,
@@ -242,6 +378,7 @@ export const salesService = {
       .eq('id', id);
 
     if (error) throw error;
+    invalidateCache('sales:');
     return true;
   },
 
@@ -261,6 +398,7 @@ export const salesService = {
       .single();
 
     if (error) throw error;
+    invalidateCache('sales:');
     return data;
   }
 };
@@ -269,28 +407,35 @@ export const salesService = {
 // 4. CUSTOMER DUES SERVICE
 // ==========================================
 export const duesService = {
-  async getCustomerDues() {
-    const { data, error } = await supabase
-      .from('view_customer_dues')
-      .select('*')
-      .order('created_at', { ascending: false });
+  async getCustomerDues({ limit = 1000, force = false } = {}) {
+    return cachedFetch(
+      `dues:${limit}`,
+      async () => {
+        const { data, error } = await supabase
+          .from('view_customer_dues')
+          .select('id, amount, status, type, description, is_pos_arrears, linked_sale_id, created_at, customer_id, customer_name, customer_phone, customer_area')
+          .order('created_at', { ascending: false })
+          .limit(limit);
 
-    if (error) throw error;
-    return (data || []).map(d => ({
-      id: d.id,
-      customerId: d.customer_id,
-      name: d.customer_name || 'Unknown',
-      phone: d.customer_phone || '',
-      area: d.customer_area || '',
-      amount: Number(d.amount),
-      status: d.status || 'Pending',
-      type: d.type || null,
-      description: d.description || '',
-      isPosArrears: Boolean(d.is_pos_arrears),
-      linkedSaleId: d.linked_sale_id,
-      timestamp: d.created_at,
-      createdAt: d.created_at
-    }));
+        if (error) throw error;
+        return (data || []).map(d => ({
+          id: d.id,
+          customerId: d.customer_id,
+          name: d.customer_name || 'Unknown',
+          phone: d.customer_phone || '',
+          area: d.customer_area || '',
+          amount: Number(d.amount),
+          status: d.status || 'Pending',
+          type: d.type || null,
+          description: d.description || '',
+          isPosArrears: Boolean(d.is_pos_arrears),
+          linkedSaleId: d.linked_sale_id,
+          timestamp: d.created_at,
+          createdAt: d.created_at
+        }));
+      },
+      { ttlMs: 20000, force }
+    );
   },
 
   async createDue({
@@ -325,6 +470,7 @@ export const duesService = {
       .single();
 
     if (error) throw error;
+    invalidateCache('dues:');
     return {
       id: data.id,
       name: customerName,
@@ -350,6 +496,7 @@ export const duesService = {
       .single();
 
     if (error) throw error;
+    invalidateCache('dues:');
     return data;
   },
 
@@ -360,6 +507,7 @@ export const duesService = {
       .eq('id', id);
 
     if (error) throw error;
+    invalidateCache('dues:');
     return true;
   }
 };
@@ -368,20 +516,26 @@ export const duesService = {
 // 5. POS CATEGORIES & ITEMS SERVICE
 // ==========================================
 export const categoryService = {
-  async getCategories() {
-    const { data, error } = await supabase
-      .from('pos_categories')
-      .select('*');
+  async getCategories({ force = false } = {}) {
+    return cachedFetch(
+      'categories:all',
+      async () => {
+        const { data, error } = await supabase
+          .from('pos_categories')
+          .select('id, category, icon, items, created_at');
 
-    if (error) throw error;
-    return (data || []).map(cat => ({
-      id: cat.id,
-      category: cat.category,
-      icon: cat.icon || 'Package',
-      items: cat.items || [],
-      order: cat.order,
-      timestamp: cat.created_at
-    }));
+        if (error) throw error;
+        return (data || []).map(cat => ({
+          id: cat.id,
+          category: cat.category,
+          icon: cat.icon || 'Package',
+          items: cat.items || [],
+          order: cat.order,
+          timestamp: cat.created_at
+        }));
+      },
+      { ttlMs: 30000, force }
+    );
   },
 
   async createCategory({ category, icon = 'Package', items = [], order = 999 }) {
@@ -392,6 +546,7 @@ export const categoryService = {
       .single();
 
     if (error) throw error;
+    invalidateCache('categories:');
     return data;
   },
 
@@ -404,6 +559,7 @@ export const categoryService = {
       .single();
 
     if (error) throw error;
+    invalidateCache('categories:');
     return data;
   },
 
@@ -414,6 +570,7 @@ export const categoryService = {
       .eq('id', id);
 
     if (error) throw error;
+    invalidateCache('categories:');
     return true;
   },
 
@@ -422,7 +579,7 @@ export const categoryService = {
     const channel = supabase
       .channel(channelName)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pos_categories' }, () => {
-        categoryService.getCategories().then(callback).catch(console.error);
+        categoryService.getCategories({ force: true }).then(callback).catch(console.error);
       })
       .subscribe();
 
@@ -534,22 +691,29 @@ export const repairService = {
 // 7. EXPENSES SERVICE
 // ==========================================
 export const expenseService = {
-  async getExpenses() {
-    const { data, error } = await supabase
-      .from('expenses')
-      .select('*')
-      .order('created_at', { ascending: false });
+  async getExpenses({ limit = 1000, force = false } = {}) {
+    return cachedFetch(
+      `expenses:${limit}`,
+      async () => {
+        const { data, error } = await supabase
+          .from('expenses')
+          .select('id, amount, category, note, created_at')
+          .order('created_at', { ascending: false })
+          .limit(limit);
 
-    if (error) throw error;
-    return (data || []).map(e => ({
-      id: e.id,
-      itemName: e.note || e.category || 'Expense',
-      amount: Number(e.amount),
-      category: e.category || 'General',
-      note: e.note || '',
-      timestamp: e.created_at,
-      createdAt: e.created_at
-    }));
+        if (error) throw error;
+        return (data || []).map(e => ({
+          id: e.id,
+          itemName: e.note || e.category || 'Expense',
+          amount: Number(e.amount),
+          category: e.category || 'General',
+          note: e.note || '',
+          timestamp: e.created_at,
+          createdAt: e.created_at
+        }));
+      },
+      { ttlMs: 25000, force }
+    );
   },
 
   async createExpense({ itemName, amount, category = 'General', expenseDate = null }) {
@@ -567,6 +731,7 @@ export const expenseService = {
       .single();
 
     if (error) throw error;
+    invalidateCache('expenses:');
     return {
       id: data.id,
       itemName: data.note,
@@ -583,6 +748,7 @@ export const expenseService = {
       .eq('id', id);
 
     if (error) throw error;
+    invalidateCache('expenses:');
     return true;
   }
 };
@@ -591,11 +757,12 @@ export const expenseService = {
 // 8. PENDING ORDERS SERVICE
 // ==========================================
 export const pendingOrderService = {
-  async getPendingOrders() {
+  async getPendingOrders({ limit = 200 } = {}) {
     const { data, error } = await supabase
       .from('pending_orders')
-      .select('*')
-      .order('created_at', { ascending: false });
+      .select('id, customer_id, note, items, total_amount, discount, created_at')
+      .order('created_at', { ascending: false })
+      .limit(limit);
 
     if (error) throw error;
     return (data || []).map(p => ({
@@ -702,18 +869,35 @@ export const pendingOrderService = {
 };
 
 // ==========================================
-// 9. SETTINGS SERVICE
+// 9. SETTINGS & DASHBOARD RPC SERVICE
 // ==========================================
-export const settingsService = {
-  async getSetting(id) {
-    const { data, error } = await supabase
-      .from('settings')
-      .select('data')
-      .eq('id', id)
-      .maybeSingle();
-
+export const dashboardService = {
+  async getMetricsSummary(startDate = null, endDate = null) {
+    const { data, error } = await supabase.rpc('get_dashboard_metrics', {
+      p_start_date: startDate ? new Date(startDate).toISOString() : null,
+      p_end_date: endDate ? new Date(endDate).toISOString() : null
+    });
     if (error) throw error;
-    return data?.data ?? null;
+    return data;
+  }
+};
+
+export const settingsService = {
+  async getSetting(id, { force = false } = {}) {
+    return cachedFetch(
+      `setting:${id}`,
+      async () => {
+        const { data, error } = await supabase
+          .from('settings')
+          .select('data')
+          .eq('id', id)
+          .maybeSingle();
+
+        if (error) throw error;
+        return data?.data ?? null;
+      },
+      { ttlMs: id === 'public_site_visits' ? 10000 : 30000, force }
+    );
   },
 
   async saveSetting(id, data) {
@@ -722,6 +906,7 @@ export const settingsService = {
       .upsert({ id, data });
 
     if (error) throw error;
+    invalidateCache(`setting:${id}`);
     return true;
   },
 
@@ -749,10 +934,11 @@ export const settingsService = {
     const channel = supabase
       .channel(channelName)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'settings', filter: `id=eq.${id}` }, (payload) => {
+        invalidateCache(`setting:${id}`);
         if (payload?.new?.data) {
           callback(payload.new.data);
         } else {
-          this.getSetting(id).then(callback).catch(console.error);
+          this.getSetting(id, { force: true }).then(callback).catch(console.error);
         }
       })
       .subscribe();
@@ -766,90 +952,152 @@ export const settingsService = {
 // ==========================================
 // 10. CUSTOMER INQUIRIES & CHAT SERVICE
 // ==========================================
+function mapInquiryRow(row) {
+  return {
+    id: row.id,
+    name: row.name || '',
+    phone: row.phone || '',
+    service: row.service || 'General Inquiry',
+    message: row.message || '',
+    source: row.source || 'System Web',
+    status: row.status || 'new',
+    createdAt: row.created_at || row.createdAt
+  };
+}
+
 export const inquiryService = {
-  async getInquiries() {
-    try {
-      const data = await settingsService.getSetting('customer_inquiries');
-      if (Array.isArray(data?.items)) {
-        return data.items.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-      }
-      return [];
-    } catch (e) {
-      console.error('Failed to load inquiries:', e);
-      return [];
-    }
+  async getInquiries({ limit = 300, force = false } = {}) {
+    return cachedFetch(
+      `inquiries:${limit}`,
+      async () => {
+        try {
+          const { data, error } = await supabase
+            .from('inquiries')
+            .select('id, name, phone, service, message, source, status, created_at')
+            .order('created_at', { ascending: false })
+            .limit(limit);
+
+          if (!error) {
+            return (data || []).map(mapInquiryRow);
+          }
+        } catch (tableErr) {
+          console.warn('Falling back to legacy inquiries setting:', tableErr?.message);
+        }
+
+        const legacy = await settingsService.getSetting('customer_inquiries', { force: true });
+        if (Array.isArray(legacy?.items)) {
+          return legacy.items.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+        }
+        return [];
+      },
+      { ttlMs: 15000, force }
+    );
+  },
+
+  async getUnreadCount() {
+    const { count, error } = await supabase
+      .from('inquiries')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'new');
+    if (error) return 0;
+    return count || 0;
   },
 
   async createInquiry({ name, phone, service, message, source = 'System Web' }) {
-    try {
-      const existing = await this.getInquiries();
-      const newInquiry = {
-        id: 'inq_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
-        name: name.trim(),
-        phone: phone.trim(),
-        service: service || 'General Inquiry',
-        message: message ? message.trim() : '',
-        source: source || 'System Web',
-        status: 'new', // 'new' | 'read' | 'replied'
-        createdAt: new Date().toISOString()
-      };
+    const newInquiry = {
+      id: 'inq_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+      name: name.trim(),
+      phone: phone.trim(),
+      service: service || 'General Inquiry',
+      message: message ? message.trim() : '',
+      source: source || 'System Web',
+      status: 'new',
+      created_at: new Date().toISOString()
+    };
 
-      const updated = [newInquiry, ...existing];
-      await settingsService.saveSetting('customer_inquiries', { items: updated });
-      return newInquiry;
-    } catch (e) {
-      console.error('Failed to save inquiry:', e);
-      throw e;
+    try {
+      const { data, error } = await supabase
+        .from('inquiries')
+        .insert(newInquiry)
+        .select('id, name, phone, service, message, source, status, created_at')
+        .single();
+
+      if (!error && data) {
+        invalidateCache('inquiries:');
+        return mapInquiryRow(data);
+      }
+    } catch (err) {
+      console.warn('Table insert failed, falling back to legacy setting:', err?.message);
     }
+
+    const existing = await this.getInquiries({ force: true });
+    const legacyRow = mapInquiryRow(newInquiry);
+    await settingsService.saveSetting('customer_inquiries', { items: [legacyRow, ...existing] });
+    invalidateCache('inquiries:');
+    return legacyRow;
   },
 
   async updateInquiryStatus(id, status) {
-    const existing = await this.getInquiries();
-    const updated = existing.map(item => item.id === id ? { ...item, status } : item);
-    await settingsService.saveSetting('customer_inquiries', { items: updated });
+    const { error } = await supabase
+      .from('inquiries')
+      .update({ status })
+      .eq('id', id);
+
+    if (error) throw error;
+    invalidateCache('inquiries:');
     return true;
   },
 
   async deleteInquiry(id) {
-    const existing = await this.getInquiries();
-    const updated = existing.filter(item => item.id !== id);
-    await settingsService.saveSetting('customer_inquiries', { items: updated });
+    const { error } = await supabase
+      .from('inquiries')
+      .delete()
+      .eq('id', id);
+
+    if (error) throw error;
+    invalidateCache('inquiries:');
     return true;
   },
 
   async markAllAsRead() {
-    try {
-      const existing = await this.getInquiries();
-      const updated = existing.map(item => ({ ...item, status: 'read' }));
-      await settingsService.saveSetting('customer_inquiries', { items: updated });
-      return updated;
-    } catch (e) {
-      console.error('Failed to mark inquiries as read:', e);
-      throw e;
-    }
+    const { error } = await supabase
+      .from('inquiries')
+      .update({ status: 'read' })
+      .eq('status', 'new');
+
+    if (error) throw error;
+    invalidateCache('inquiries:');
+    return await this.getInquiries({ force: true });
   },
 
   subscribe(callback) {
-    // Initial fetch
-    this.getInquiries().then(callback).catch(console.error);
+    this.getInquiries({ force: true }).then(callback).catch(console.error);
 
-    // Realtime channel with unique channel name to prevent duplicate subscription collisions
-    const channelName = `customer_inquiries_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const channelName = `inquiries_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const channel = supabase
       .channel(channelName)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'settings', filter: 'id=eq.customer_inquiries' }, () => {
-        this.getInquiries().then(callback).catch(console.error);
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'inquiries' }, () => {
+        this.getInquiries({ force: true }).then(callback).catch(console.error);
       })
       .subscribe();
 
-    // Polling fallback every 15 seconds to catch inquiries across devices
-    const interval = setInterval(() => {
-      this.getInquiries().then(callback).catch(console.error);
-    }, 15000);
+    const refreshIfVisible = () => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+        this.getInquiries({ force: true }).then(callback).catch(console.error);
+      }
+    };
+
+    const interval = setInterval(refreshIfVisible, 60000);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', refreshIfVisible);
+    }
 
     return () => {
       supabase.removeChannel(channel);
       clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', refreshIfVisible);
+      }
     };
   }
 };

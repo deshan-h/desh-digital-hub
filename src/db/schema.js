@@ -164,3 +164,24 @@ export const settings = pgTable('settings', {
   id: text('id').primaryKey(),
   data: jsonb('data').default({})
 });
+
+/**
+ * 9. Customer Inquiries (Moved out of monolithic settings JSONB for fast indexed reads & counts)
+ */
+export const inquiries = pgTable(
+  'inquiries',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    phone: text('phone').notNull(),
+    service: text('service').default('General Inquiry').notNull(),
+    message: text('message').default('').notNull(),
+    source: text('source').default('System Web').notNull(),
+    status: text('status').default('new').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [
+    index('idx_inquiries_status').on(table.status),
+    index('idx_inquiries_created_at').on(table.createdAt)
+  ]
+);

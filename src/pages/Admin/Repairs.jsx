@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
 import { supabase } from '../../config/supabase';
 import { salesService, customerService } from '../../services/supabaseService';
 import { format, isToday } from 'date-fns';
@@ -14,7 +14,7 @@ import {
   RepairFiltersBar,
   RepairJobsTable
 } from './RepairDirectoryComponents';
-import InvoicePreviewModal from '../../components/common/InvoicePreviewModal';
+const InvoicePreviewModal = lazy(() => import('../../components/common/InvoicePreviewModal'));
 
 /** Persists a repair insert/update with extended columns and falls back to parts_used JSONB if migrations are not yet applied. */
 async function saveToRepairsTable(mode, id, basePayload, extendedColumns = {}) {
@@ -91,7 +91,8 @@ export default function Repairs({ user, fetchSales, isAdmin: propIsAdmin }) {
     const { data: repData, error } = await supabase
       .from('view_repairs')
       .select('*')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(300);
 
     if (error) console.error("Error fetching repairs:", error);
 
@@ -1124,12 +1125,16 @@ export default function Repairs({ user, fetchSales, isAdmin: propIsAdmin }) {
       />
 
       {/* In-App Invoice Preview Modal */}
-      <InvoicePreviewModal
-        isOpen={!!previewInvoice}
-        onClose={() => setPreviewInvoice(null)}
-        invoiceData={previewInvoice}
-        options={previewOptions}
-      />
+      <Suspense fallback={null}>
+        {previewInvoice && (
+          <InvoicePreviewModal
+            isOpen={!!previewInvoice}
+            onClose={() => setPreviewInvoice(null)}
+            invoiceData={previewInvoice}
+            options={previewOptions}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

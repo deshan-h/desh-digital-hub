@@ -1,4 +1,5 @@
-import path from 'path'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -42,7 +43,7 @@ export default defineConfig({
       workbox: {
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 MB
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp}'],
-        globIgnores: ['**/images/**'],
+        globIgnores: ['**/images/**', '**/jspdf*', '**/html2canvas*', '**/vendor-pdf*', '**/vendor-charts*'],
         runtimeCaching: [
           {
             urlPattern: ({ request }) => request.destination === 'image',
@@ -52,6 +53,20 @@ export default defineConfig({
               expiration: {
                 maxEntries: 100,
                 maxAgeSeconds: 30 * 24 * 60 * 60 // 30 Days
+              },
+              cacheableResponse: {
+                statuses: [0, 200]
+              }
+            }
+          },
+          {
+            urlPattern: /\/assets\/(jspdf|html2canvas|vendor-pdf|vendor-charts).*\.js$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'desh-hub-heavy-chunks',
+              expiration: {
+                maxEntries: 15,
+                maxAgeSeconds: 30 * 24 * 60 * 60
               },
               cacheableResponse: {
                 statuses: [0, 200]
@@ -83,6 +98,11 @@ export default defineConfig({
               priority: 20
             },
             {
+              name: 'vendor-pdf',
+              test: /[\\/]node_modules[\\/](jspdf|jspdf-autotable|html-to-image|html2canvas)[\\/]/,
+              priority: 20
+            },
+            {
               name: 'vendor-motion',
               test: /[\\/]node_modules[\\/]framer-motion[\\/]/,
               priority: 20
@@ -99,7 +119,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(path.dirname(fileURLToPath(import.meta.url)), "./src"),
     },
   },
 })

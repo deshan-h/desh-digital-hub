@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo, lazy, Suspense } from 'react';
 import { format, startOfMonth, endOfMonth, subMonths, addMonths } from 'date-fns';
 import { 
   Search, 
@@ -6,10 +6,8 @@ import {
   ChevronRight, 
   ChevronDown, 
   ArrowDownUp, 
-  Filter, 
   RotateCcw, 
   RefreshCw, 
-  FileText, 
   Printer, 
   Trash2, 
   MessageCircle, 
@@ -17,36 +15,25 @@ import {
   Zap, 
   X, 
   Download, 
-  User, 
-  Users,
-  DollarSign, 
   CreditCard, 
   Layers, 
   Tag, 
-  CheckCircle2, 
   ArrowUpRight, 
   Clock, 
-  Wrench,
-  HelpCircle,
-  TrendingUp,
   Receipt
 } from 'lucide-react';
-import { printInvoice, generateInvoiceHtml, generateUtilityReceiptHtml } from '../../services/printService';
-import InvoicePreviewModal from '../../components/common/InvoicePreviewModal';
+const InvoicePreviewModal = lazy(() => import('../../components/common/InvoicePreviewModal'));
 import { notify } from '../../utils/toast';
 import { customerService, salesService } from '../../services/supabaseService';
-import { supabase } from '../../config/supabase';
 import { getSaleGrossIncome } from '../../utils/helpers';
 
 export default function History({ 
   salesHistory = [], 
   fetchSales, 
   handleDeleteSale, 
-  user, 
   posCategories = [], 
   isAdmin, 
-  customersList = [],
-  setActiveTab
+  customersList = []
 }) {
   // Search & Filter States
   const [searchQuery, setSearchQuery] = useState('');
@@ -422,7 +409,7 @@ export default function History({
   }, [filteredAndSortedSales]);
 
   const totalFilteredIncome = useMemo(() => {
-    return filteredAndSortedSales.reduce((sum, s) => sum + getSaleIncome(s), 0);
+    return filteredAndSortedSales.reduce((sum, s) => sum + getSaleGrossIncome(s), 0);
   }, [filteredAndSortedSales]);
 
   // Pagination Slice
@@ -788,8 +775,6 @@ export default function History({
                       : new Date();
                     const dateStr = format(dateObj, 'dd MMM yyyy');
                     const timeStr = format(dateObj, 'HH:mm');
-                    const email = sale.userEmail || '';
-                    const userName = email.includes('@') ? email.split('@')[0] : (sale.userEmail || sale.userId || 'Admin');
                     const income = getSaleIncome(sale);
 
                     const isUtilitySale = Boolean(
@@ -814,7 +799,7 @@ export default function History({
                     const amountVal = Number(sale.amount || 0);
 
                     // Label / Payment Badge Text
-                    let labelText = 'POS BATCH SYNC';
+                    let labelText;
                     if (isUtilitySale) labelText = 'UTILITY BILL';
                     else if (sale.isRepair) labelText = 'REPAIR BILL';
                     else if (sale.paymentMethod) labelText = sale.paymentMethod.toUpperCase();
@@ -1115,12 +1100,16 @@ export default function History({
       )}
 
       {/* In-App Invoice Preview Modal */}
-      <InvoicePreviewModal
-        isOpen={!!previewInvoice}
-        onClose={() => setPreviewInvoice(null)}
-        invoiceData={previewInvoice}
-        options={previewOptions}
-      />
+      <Suspense fallback={null}>
+        {previewInvoice && (
+          <InvoicePreviewModal
+            isOpen={!!previewInvoice}
+            onClose={() => setPreviewInvoice(null)}
+            invoiceData={previewInvoice}
+            options={previewOptions}
+          />
+        )}
+      </Suspense>
 
     </div>
   );

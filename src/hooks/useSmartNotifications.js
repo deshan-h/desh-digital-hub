@@ -420,8 +420,21 @@ export function useSmartNotifications({
     };
 
     checkNightlySummary();
-    const interval = setInterval(checkNightlySummary, 30000);
-    return () => clearInterval(interval);
+    const runIfVisible = () => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+        checkNightlySummary();
+      }
+    };
+    const interval = setInterval(runIfVisible, 30000);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', runIfVisible);
+    }
+    return () => {
+      clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', runIfVisible);
+      }
+    };
   }, [user, todaySalesSum, todaySalesList.length, pushAlert, setActiveTab]);
 
   return {

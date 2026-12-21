@@ -184,3 +184,44 @@
 .desh-admin-shell .hover\:bg-\[\#3B82F6\]:hover {
   background-color: var(--desh-btn-primary-hover, #2563EB);
 }
+
+/* Subtle Hero Animated Circuit Pattern */
+@keyframes heroCircuitFlow {
+  0% {
+    stroke-dashoffset: 360;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes heroCircuitPulse {
+  0%, 100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.75;
+  }
+}
+
+.hero-circuit-stream {
+  stroke-dasharray: 42 318;
+  animation: heroCircuitFlow 9s linear infinite;
+}
+
+.hero-circuit-stream-slow {
+  stroke-dasharray: 34 326;
+  animation: heroCircuitFlow 13s linear infinite reverse;
+}
+
+.hero-circuit-node {
+  animation: heroCircuitPulse 4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-circuit-stream,
+  .hero-circuit-stream-slow,
+  .hero-circuit-node {
+    animation: none;
+  }
+}
