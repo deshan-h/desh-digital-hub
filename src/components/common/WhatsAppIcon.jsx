@@ -1,5 +1,3 @@
-import React from 'react';
-
 /**
  * Official Brand WhatsApp Icon with classic green circular background and white phone bubble
  */

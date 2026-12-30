@@ -17,17 +17,21 @@ import {
   CheckCircle2,
   Receipt,
   Percent,
-  Eye
+  Eye,
+  MessageSquare
 } from 'lucide-react';
 import { notify } from '../../utils/toast';
+import { getSmsConfig, syncSmsConfigFromDb, formatLkRecipient, validateTextLkPhone } from '../../services/smsService';
+import WhatsAppIcon from '../../components/common/WhatsAppIcon';
 const InvoicePreviewModal = lazy(() => import('../../components/common/InvoicePreviewModal'));
+const SendSmsBillModal = lazy(() => import('../../components/common/SendSmsBillModal'));
 import {
   salesService,
   categoryService,
   pendingOrderService,
-  settingsService,
-  customerService
+  settingsService
 } from '../../services/supabaseService';
+import { computeAutoStarredCustomers } from '../../utils/helpers';
 import DeleteConfirmModal from '../../components/DeleteConfirmModal';
 import { POSItemsGrid, CustomerInput } from './POSComponents';
 
@@ -60,6 +64,7 @@ export default function POS({
   posCategories = EMPTY_LIST,
   customersList = EMPTY_LIST,
   customerDuesList = EMPTY_LIST,
+  salesHistory = EMPTY_LIST,
   refreshPOSData
 }) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -94,6 +99,45 @@ export default function POS({
   const [isCredit, setIsCredit] = useState(false);
   const [includePreviousArrears, setIncludePreviousArrears] = useState(true);
   const [keepChangeAsAdvance, setKeepChangeAsAdvance] = useState(false);
+  const [autoSendSmsSetting, setAutoSendSmsSetting] = useState(() => getSmsConfig().autoSendOnPos);
+  const [smsPreviewSale, setSmsPreviewSale] = useState(null);
+  const [actionMenuRect, setActionMenuRect] = useState(null);
+  const actionMenuRef = useRef(null);
+  const actionTriggerRef = useRef(null);
+
+  useEffect(() => {
+    if (!actionMenuRect) return undefined;
+    const handleCloseMenu = (event) => {
+      if (
+        actionMenuRef.current?.contains(event.target) ||
+        actionTriggerRef.current?.contains(event.target)
+      ) {
+        return;
+      }
+      setActionMenuRect(null);
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setActionMenuRect(null);
+    };
+    document.addEventListener('mousedown', handleCloseMenu);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleCloseMenu);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [actionMenuRect]);
+
+  useEffect(() => {
+    let active = true;
+    syncSmsConfigFromDb(settingsService).then((cfg) => {
+      if (active && typeof cfg?.autoSendOnPos === 'boolean') {
+        setAutoSendSmsSetting(cfg.autoSendOnPos);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // In-App Invoice Preview Modal state
   const [previewInvoice, setPreviewInvoice] = useState(null);
@@ -181,73 +225,38 @@ export default function POS({
     }
   };
 
-  // Favorite Customers
+  // Auto-Starred Favorite Customers (Top 10 by bill count over last 3 months)
   const [cachedFavoriteCustomers] = useState(readCachedFavoriteCustomers);
-  const [favOverrides, setFavOverrides] = useState({});
+
+  const autoStarredInfo = useMemo(
+    () => computeAutoStarredCustomers(salesHistory, { months: 3, limit: 10 }),
+    [salesHistory]
+  );
 
   const effectiveCustomersList = useMemo(() => {
     if (!customersList || customersList.length === 0) return customersList;
     return customersList.map((c) => {
       const key = c.name?.trim().toLowerCase();
-      if (key && favOverrides[key] !== undefined) {
-        return { ...c, mostVisited: favOverrides[key] };
-      }
-      return c;
+      return {
+        ...c,
+        mostVisited: key ? autoStarredInfo.starredKeys.has(key) : false
+      };
     });
-  }, [customersList, favOverrides]);
+  }, [customersList, autoStarredInfo]);
 
   const favoriteCustomerNames = useMemo(() => {
-    if (effectiveCustomersList && effectiveCustomersList.length > 0) {
-      return effectiveCustomersList.filter((c) => c.mostVisited).map((c) => c.name);
+    if (autoStarredInfo.topList.length > 0) {
+      return autoStarredInfo.topList.map((c) => c.name);
     }
     return cachedFavoriteCustomers;
-  }, [effectiveCustomersList, cachedFavoriteCustomers]);
-
-  const handleToggleCustomerFavorite = useCallback(async (target) => {
-    const rawName = typeof target === 'string' ? target : target?.name;
-    const cleanName = (rawName || '').trim();
-    if (!cleanName || cleanName.toLowerCase() === 'no name provided') return;
-
-    const key = cleanName.toLowerCase();
-    const matched = (typeof target === 'object' && target?.id)
-      ? target
-      : effectiveCustomersList.find((c) => c.name?.trim().toLowerCase() === key);
-
-    const currentStatus = matched
-      ? Boolean(matched.mostVisited)
-      : favoriteCustomerNames.some((n) => n?.trim().toLowerCase() === key);
-    const nextStatus = !currentStatus;
-
-    setFavOverrides((prev) => ({ ...prev, [key]: nextStatus }));
-    try {
-      if (matched?.id) {
-        await customerService.updateCustomer(matched.id, { mostVisited: nextStatus });
-      } else {
-        await customerService.createCustomer({
-          name: cleanName,
-          phone: whatsappNumber || '',
-          mostVisited: nextStatus
-        });
-      }
-      notify.success(nextStatus ? `${cleanName} added to favorites` : `${cleanName} removed from favorites`);
-      if (refreshPOSData) await refreshPOSData();
-    } catch (err) {
-      setFavOverrides((prev) => {
-        const copy = { ...prev };
-        delete copy[key];
-        return copy;
-      });
-      console.error(err);
-      notify.error('Failed to update favorite customer');
-    }
-  }, [effectiveCustomersList, favoriteCustomerNames, whatsappNumber, refreshPOSData]);
+  }, [autoStarredInfo, cachedFavoriteCustomers]);
 
   useEffect(() => {
-    if (effectiveCustomersList && effectiveCustomersList.length > 0) {
-      const dbFavs = effectiveCustomersList.filter((c) => c.mostVisited).map((c) => c.name);
-      localStorage.setItem('favoriteCustomers', JSON.stringify(dbFavs));
+    if (autoStarredInfo.topList.length > 0) {
+      const topNames = autoStarredInfo.topList.map((c) => c.name);
+      localStorage.setItem('favoriteCustomers', JSON.stringify(topNames));
     }
-  }, [effectiveCustomersList]);
+  }, [autoStarredInfo]);
 
   // Favorite Items
   const [favoriteItemIds, setFavoriteItemIds] = useState(() => {
@@ -467,6 +476,97 @@ export default function POS({
   const cashDiff = cashVal - Math.max(0, finalPayable);
   const isPartialPayment = cashGiven !== '' && cashVal > 0 && cashVal < finalPayable;
 
+  // Shared snapshot builder for View Bill, Send SMS, and Paid receipt
+  const buildCartSaleSnapshot = (fallbackName = 'Valued Customer', { forcePending = false } = {}) => {
+    const discAmt = Number(activeDiscount || 0);
+    const cashValInput = cashGiven === '' ? 0 : Number(cashGiven);
+    const isPartial = cashGiven !== '' && cashValInput > 0 && cashValInput < finalPayable;
+    const isFullCredit = forcePending || isCredit || (cashGiven !== '' && cashValInput === 0);
+
+    let advancePaid;
+    let balanceDue;
+    let paymentStatus;
+    let paymentMethod;
+
+    if (isPartial) {
+      advancePaid = cashValInput;
+      balanceDue = Math.max(0, finalPayable - cashValInput);
+      paymentStatus = forcePending ? 'PAYMENT PENDING' : 'PARTIAL PAYMENT';
+      paymentMethod = 'Partial Cash / Balance Due';
+    } else if (isFullCredit) {
+      advancePaid = 0;
+      balanceDue = finalPayable;
+      paymentStatus = 'PAYMENT PENDING';
+      paymentMethod = isCredit ? 'Credit Bill' : 'Pending Payment';
+    } else {
+      advancePaid = finalPayable;
+      balanceDue = 0;
+      paymentStatus = 'PAID IN FULL';
+      paymentMethod = 'Cash Paid';
+    }
+
+    const trimmedName = customerName.trim();
+    return {
+      id: generateShortId(),
+      timestamp: new Date(),
+      customerName: trimmedName || fallbackName,
+      customerPhone: whatsappNumber || '',
+      cartItems: cart.map((i) => ({ ...i })),
+      subtotal: rawSubTotal,
+      discount: discAmt,
+      discountPercent: discountPercent !== null ? Number(discountPercent) : null,
+      amount: finalPayable,
+      grandTotal: finalPayable,
+      advancePaid,
+      paidAmount: advancePaid,
+      balanceDue,
+      paymentStatus,
+      paymentMethod,
+      isCredit: isCredit || isPartial,
+      description: `POS Sale${
+        discountPercent !== null
+          ? ` [Discount: ${discountPercent}%]`
+          : discAmt > 0
+            ? ` [Discount: Rs ${discAmt.toFixed(2)}]`
+            : ''
+      }${isPartial ? ` (Partial: Rs ${cashValInput.toFixed(2)}, Due: Rs ${balanceDue.toFixed(2)})` : ''}`
+    };
+  };
+
+  // Send current cart bill summary via WhatsApp
+  const handleSendCartWhatsApp = () => {
+    if (cart.length === 0) {
+      notify.error('Cart is empty');
+      return;
+    }
+    const phoneCheck = formatLkRecipient(whatsappNumber);
+    if (!phoneCheck.valid) {
+      notify.error('Please enter a valid WhatsApp phone number in Customer Details.');
+      return;
+    }
+
+    const cName = customerName.trim() || 'Valued Customer';
+    const discAmt = Number(activeDiscount || 0);
+    let text = '*DESH Digital Hub*\n';
+    text += `Customer: ${cName}\n\n`;
+    text += '*Your Order:*\n';
+    cart.forEach((item) => {
+      text += `- ${item.name} x${item.qty} (Rs. ${(Number(item.price || 0) * Number(item.qty || 1)).toFixed(2)})\n`;
+    });
+    if (discAmt > 0) {
+      text += `\nDiscount: -Rs. ${discAmt.toFixed(2)}`;
+    }
+    text += `\n*Total Payable:* Rs. ${finalPayable.toFixed(2)}`;
+    text += `\n*Status:* PAYMENT PENDING\n\n`;
+    text += 'Thank you for your business!\nFor inquiries, call 071 998 9000.';
+
+    window.open(
+      `https://wa.me/${phoneCheck.numbers[0]}?text=${encodeURIComponent(text)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
+  };
+
   // Print Invoice (Opens In-App Preview Modal)
   const handlePrint = (customSaleData = null, options = {}) => {
     if (cart.length === 0 && !customSaleData) {
@@ -486,25 +586,7 @@ export default function POS({
       return false;
     }
 
-    const discAmt = Number(activeDiscount || 0);
-    const sale = customSaleData || {
-      id: generateShortId(),
-      timestamp: new Date(),
-      customerName: cName,
-      cartItems: [...cart],
-      subtotal: rawSubTotal,
-      discount: discAmt,
-      discountPercent: discountPercent !== null ? Number(discountPercent) : null,
-      amount: finalPayable,
-      description: `POS Sale${
-        discountPercent !== null
-          ? ` [Discount: ${discountPercent}%]`
-          : discAmt > 0
-            ? ` [Discount: Rs ${discAmt.toFixed(2)}]`
-            : ''
-      }`
-    };
-
+    const sale = customSaleData || buildCartSaleSnapshot(cName, { forcePending: true });
     setPreviewInvoice(sale);
     setPreviewOptions(options);
     return true;
@@ -530,59 +612,8 @@ export default function POS({
       return;
     }
 
-    // Capture snapshot for printing before checkout clears the cart
-    const discAmt = Number(activeDiscount || 0);
-    const cashValInput = cashGiven === '' ? 0 : Number(cashGiven);
-    const isPartial = cashGiven !== '' && cashValInput > 0 && cashValInput < finalPayable;
-    const isFullCredit = isCredit || (cashGiven !== '' && cashValInput === 0);
-
-    let advancePaid;
-    let balanceDue;
-    let paymentStatus;
-    let paymentMethod;
-
-    if (isPartial) {
-      advancePaid = cashValInput;
-      balanceDue = Math.max(0, finalPayable - cashValInput);
-      paymentStatus = 'PARTIAL PAYMENT';
-      paymentMethod = 'Partial Cash / Balance Due';
-    } else if (isFullCredit) {
-      advancePaid = 0;
-      balanceDue = finalPayable;
-      paymentStatus = 'PAYMENT PENDING';
-      paymentMethod = 'Credit Bill';
-    } else {
-      advancePaid = finalPayable;
-      balanceDue = 0;
-      paymentStatus = 'PAID IN FULL';
-      paymentMethod = 'Cash Paid';
-    }
-
-    const saleToPrint = {
-      id: generateShortId(),
-      timestamp: new Date(),
-      customerName: trimmedCustomerName || 'Valued Customer',
-      customerPhone: whatsappNumber || '',
-      cartItems: cart.map((i) => ({ ...i })),
-      subtotal: rawSubTotal,
-      discount: discAmt,
-      discountPercent: discountPercent !== null ? Number(discountPercent) : null,
-      amount: finalPayable,
-      grandTotal: finalPayable,
-      advancePaid: advancePaid,
-      paidAmount: advancePaid,
-      balanceDue: balanceDue,
-      paymentStatus: paymentStatus,
-      paymentMethod: paymentMethod,
-      isCredit: isCredit || isPartial,
-      description: `POS Sale${
-        discountPercent !== null
-          ? ` [Discount: ${discountPercent}%]`
-          : discAmt > 0
-            ? ` [Discount: Rs ${discAmt.toFixed(2)}]`
-            : ''
-      }${isPartial ? ` (Partial: Rs ${cashValInput.toFixed(2)}, Due: Rs ${balanceDue.toFixed(2)})` : ''}`
-    };
+    // Capture snapshot for printing/SMS before checkout clears the cart
+    const saleToPrint = buildCartSaleSnapshot('Valued Customer');
 
     const success = await handleCheckout(
       customerName,
@@ -598,6 +629,8 @@ export default function POS({
     if (success) {
       if (shouldPrint) {
         handlePrint(saleToPrint);
+      } else if (autoSendSmsSetting && saleToPrint.customerPhone?.trim()) {
+        setSmsPreviewSale(saleToPrint);
       }
       setCashGiven('');
       setCustomerName('');
@@ -629,11 +662,21 @@ export default function POS({
       return;
     }
 
+    let formattedPendingPhone = '';
+    if (String(whatsappNumber || '').trim()) {
+      const phoneCheck = validateTextLkPhone(whatsappNumber, { required: false });
+      if (!phoneCheck.valid) {
+        notify.error(phoneCheck.error || 'Please enter a valid Text.lk phone number (e.g. 0719989000 or 94719989000).');
+        return;
+      }
+      formattedPendingPhone = phoneCheck.formatted;
+    }
+
     setPendingLoading(true);
     try {
       await pendingOrderService.createPendingOrder({
         note: trimmedName,
-        phone: whatsappNumber || '',
+        phone: formattedPendingPhone,
         items: cart,
         totalAmount: cartTotal,
         discount: Number(activeDiscount) || 0
@@ -649,7 +692,7 @@ export default function POS({
       if (refreshPOSData) refreshPOSData();
     } catch (error) {
       console.error(error);
-      notify.error('Failed to save pending sale');
+      notify.error(error?.message || 'Failed to save pending sale');
     } finally {
       setPendingLoading(false);
     }
@@ -1006,7 +1049,7 @@ export default function POS({
         {/* ======================================================== */}
         <div className="lg:col-span-5 xl:col-span-4 flex flex-col gap-3 h-full min-h-0 overflow-visible">
           {/* Customer Details Bar (Top of Right Column) */}
-          <div className="relative z-40 bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] p-3 space-y-2 shrink-0">
+          <div className="relative z-20 bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] p-3 space-y-2 shrink-0">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-[#F8FAFC]">
                 Customer Details <span className="text-rose-400">*</span>
@@ -1033,7 +1076,6 @@ export default function POS({
               setWhatsappNumber={setWhatsappNumber}
               isCredit={isCredit}
               favoriteCustomers={favoriteCustomerNames}
-              onToggleFavorite={handleToggleCustomerFavorite}
               dropdownDirection="down"
             />
           </div>
@@ -1454,17 +1496,22 @@ export default function POS({
               </div>
 
               {/* Primary Action Buttons */}
-              <div className="flex items-center gap-2 pt-0.5">
-                {/* Split-Button Group: Complete Sale + Bill View */}
-                <div className="flex-1 inline-flex rounded-lg overflow-hidden border border-[#3B82F6] min-w-0">
+              <div className="pt-0.5">
+                {/* Split-Button Group: Mark as Paid + Actions Dropdown */}
+                <div
+                  className={`w-full inline-flex items-stretch rounded-lg overflow-hidden bg-[#3B82F6] transition-opacity duration-150 ${
+                    cart.length === 0 || checkoutLoading ? 'opacity-50' : ''
+                  }`}
+                >
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
+                      setActionMenuRect(null);
                       handleCompleteOrder(false);
                     }}
                     disabled={cart.length === 0 || checkoutLoading}
-                    className={`flex-1 font-semibold bg-[#3B82F6] hover:bg-[#2563EB] text-white disabled:opacity-50 transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer text-center min-w-0 ${
+                    className={`flex-1 font-semibold bg-[#3B82F6] hover:bg-[#2563EB] active:bg-[#1D4ED8] text-white transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed text-center min-w-0 ${
                       isPricingExpanded ? 'py-2.5 px-3 text-xs sm:text-sm' : 'py-2 px-2.5 text-xs'
                     }`}
                   >
@@ -1480,45 +1527,113 @@ export default function POS({
                     </span>
                   </button>
 
-                  {/* Divider */}
-                  <div className="w-px bg-white/20 shrink-0" />
+                  {/* Seamless Inset Divider */}
+                  <div className="w-px my-1.5 bg-white/25 shrink-0" />
 
-                  {/* Attached Bill View Button (Eye Icon) */}
+                  {/* Actions Dropdown Trigger */}
                   <button
+                    ref={actionTriggerRef}
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleCompleteOrder(true);
+                      if (actionMenuRect) {
+                        setActionMenuRect(null);
+                      } else if (actionTriggerRef.current) {
+                        const rect = actionTriggerRef.current.getBoundingClientRect();
+                        setActionMenuRect({
+                          bottom: window.innerHeight - rect.top + 6,
+                          right: Math.max(8, window.innerWidth - rect.right)
+                        });
+                      }
                     }}
                     disabled={cart.length === 0 || checkoutLoading}
-                    title={isPartialPayment ? 'Complete Partial Sale & View Bill' : 'Complete Sale & View Bill Preview'}
-                    className={`font-semibold bg-[#2563EB] hover:bg-[#1D4ED8] text-white disabled:opacity-50 transition-colors duration-150 flex items-center justify-center cursor-pointer shrink-0 px-2.5 sm:px-3 ${
+                    title="More bill actions"
+                    aria-label="More bill actions"
+                    className={`font-semibold bg-[#3B82F6] hover:bg-[#2563EB] active:bg-[#1D4ED8] text-white transition-colors duration-150 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0 px-3 ${
                       isPricingExpanded ? 'py-2.5' : 'py-2'
                     }`}
                   >
-                    <Eye className={`shrink-0 ${isPricingExpanded ? 'w-4 h-4' : 'w-3.5 h-3.5'}`} />
+                    <ChevronUp
+                      className={`shrink-0 transition-transform duration-150 ${
+                        actionMenuRect ? 'rotate-180' : ''
+                      } ${isPricingExpanded ? 'w-4 h-4' : 'w-3.5 h-3.5'}`}
+                    />
                   </button>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDirectSavePending();
-                  }}
-                  disabled={cart.length === 0 || pendingLoading}
-                  className={`flex-1 rounded-lg font-medium bg-[#1A2234] hover:bg-[#232D44] text-[#F8FAFC] border border-[#2A354D] transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 text-center min-w-0 ${
-                    isPricingExpanded ? 'py-2.5 px-3 text-xs sm:text-sm' : 'py-2 px-2.5 text-xs'
-                  }`}
-                >
-                  <Save className={`text-[#94A3B8] shrink-0 ${isPricingExpanded ? 'w-4 h-4' : 'w-3.5 h-3.5'}`} />
-                  <span className="truncate">{pendingLoading ? 'Saving...' : 'Save Pending Sale'}</span>
-                </button>
               </div>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Fixed 3-Dot Action Menu (avoids clipping inside Payment Box overflow) */}
+      {actionMenuRect && (
+        <div
+          ref={actionMenuRef}
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            position: 'fixed',
+            bottom: `${actionMenuRect.bottom}px`,
+            right: `${actionMenuRect.right}px`
+          }}
+          className="z-[90] w-48 bg-[#141B2A] border border-[#2A354D] rounded-xl shadow-2xl py-1.5 text-xs text-[#F8FAFC] animate-in fade-in duration-100"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setActionMenuRect(null);
+              handlePrint();
+            }}
+            className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors"
+          >
+            <Eye className="w-3.5 h-3.5 text-[#60A5FA] shrink-0" />
+            <span className="font-medium">View Bill</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActionMenuRect(null);
+              if (cart.length === 0) {
+                notify.error('Cart is empty');
+                return;
+              }
+              setSmsPreviewSale(buildCartSaleSnapshot('Valued Customer', { forcePending: true }));
+            }}
+            className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors"
+          >
+            <MessageSquare className="w-3.5 h-3.5 text-[#60A5FA] shrink-0" />
+            <span className="font-medium">Send SMS Bill</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActionMenuRect(null);
+              handleSendCartWhatsApp();
+            }}
+            className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors"
+          >
+            <WhatsAppIcon className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
+            <span className="font-medium">Send WhatsApp</span>
+          </button>
+
+          <div className="my-1 border-t border-[#1E293B]" />
+
+          <button
+            type="button"
+            disabled={pendingLoading}
+            onClick={() => {
+              setActionMenuRect(null);
+              handleDirectSavePending();
+            }}
+            className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors disabled:opacity-50"
+          >
+            <Save className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span className="font-medium">{pendingLoading ? 'Saving...' : 'Save Pending'}</span>
+          </button>
+        </div>
+      )}
 
       {/* Modals */}
       <Suspense fallback={null}>
@@ -1528,6 +1643,14 @@ export default function POS({
             onClose={() => setPreviewInvoice(null)}
             invoiceData={previewInvoice}
             options={previewOptions}
+          />
+        )}
+        {smsPreviewSale && (
+          <SendSmsBillModal
+            isOpen={!!smsPreviewSale}
+            onClose={() => setSmsPreviewSale(null)}
+            invoiceData={smsPreviewSale}
+            initialPhone={smsPreviewSale.customerPhone || whatsappNumber || ''}
           />
         )}
       </Suspense>

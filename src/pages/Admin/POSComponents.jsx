@@ -229,7 +229,6 @@ export const CustomerInput = React.memo(({
   setWhatsappNumber,
   isCredit,
   favoriteCustomers = [],
-  onToggleFavorite,
   dropdownDirection = 'up'
 }) => {
   const [localVal, setLocalVal] = useState(customerName);
@@ -276,7 +275,9 @@ export const CustomerInput = React.memo(({
         }
       });
     }
-    const allFavs = Array.from(uniqueMap.values());
+    const allFavs = Array.from(uniqueMap.values()).sort((a, b) =>
+      a.localeCompare(b, undefined, { sensitivity: 'base' })
+    );
     const searchVal = isTyping ? deferredLocalVal.toLowerCase().trim() : '';
     if (!searchVal) return allFavs;
     return allFavs.filter((n) => n.toLowerCase().includes(searchVal));
@@ -287,14 +288,11 @@ export const CustomerInput = React.memo(({
     const searchVal = isTyping ? deferredLocalVal.toLowerCase().trim() : '';
     if (!searchVal || !customersList) return [];
 
-    const results = [];
-    for (let i = 0; i < customersList.length; i++) {
-      if (customersList[i].name?.toLowerCase().includes(searchVal)) {
-        results.push(customersList[i]);
-        if (results.length >= 50) break;
-      }
-    }
-    return results;
+    const matches = customersList
+      .filter((c) => c.name?.toLowerCase().includes(searchVal))
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
+
+    return matches.slice(0, 50);
   }, [customersList, deferredLocalVal, isTyping]);
 
   const hasCustomerName = Boolean(localVal && localVal.trim());
@@ -302,23 +300,14 @@ export const CustomerInput = React.memo(({
   return (
     <div className="flex-1 relative">
       <div className="relative">
-        {/* Leading Star Toggle shown on the front when customer is selected / typed */}
-        {hasCustomerName && onToggleFavorite && (
-          <button
-            type="button"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              onToggleFavorite(localVal.trim());
-            }}
-            className={`absolute left-2 top-1/2 -translate-y-1/2 z-10 p-1 rounded-md border transition-colors cursor-pointer ${
-              isCurrentFav
-                ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                : 'border-[#2A354D] bg-[#141B2A] text-[#64748B] hover:text-amber-300 hover:border-amber-500/40'
-            }`}
-            title={isCurrentFav ? 'Favorited (Click to remove from favorites)' : 'Non-favorite (Click to add to favorites)'}
+        {/* Read-only Auto-Starred Indicator shown on the front when selected customer is in Top 10 */}
+        {hasCustomerName && isCurrentFav && (
+          <span
+            className="absolute left-2 top-1/2 -translate-y-1/2 z-10 p-1 rounded-md border border-amber-500/40 bg-amber-500/15 text-amber-300 pointer-events-none"
+            title="Auto-Starred Top 10 Customer (Last 3 Months)"
           >
-            <Star className={`w-3.5 h-3.5 ${isCurrentFav ? 'fill-amber-300 text-amber-300' : 'text-current'}`} />
-          </button>
+            <Star className="w-3.5 h-3.5 fill-amber-300 text-amber-300" />
+          </span>
         )}
 
         <input
@@ -365,7 +354,7 @@ export const CustomerInput = React.memo(({
               ? 'border-rose-500/50 focus:border-rose-400 focus:ring-rose-500'
               : 'border-[#2A354D] focus:border-[#3B82F6] focus:ring-[#3B82F6]'
           } focus:ring-1 text-[#F8FAFC] placeholder:text-[#64748B] rounded-lg ${
-            hasCustomerName && onToggleFavorite ? 'pl-9' : 'pl-3'
+            hasCustomerName && isCurrentFav ? 'pl-9' : 'pl-3'
           } ${hasCustomerName ? 'pr-14' : 'pr-9'} py-2 focus:outline-none transition-colors duration-150`}
         />
         <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
@@ -413,7 +402,7 @@ export const CustomerInput = React.memo(({
               <div className="flex items-center justify-between gap-2 mb-2">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1">
                   <Star className="w-3 h-3 fill-amber-300 text-amber-300" />
-                  <span>Favorite Customers</span>
+                  <span>Top 10 Frequent Customers (3 Mo)</span>
                 </span>
                 <span className="text-[10px] font-mono tabular-nums text-[#64748B] bg-[#141B2A] border border-[#1F2A3F] px-1.5 py-0.5 rounded">
                   {favoriteCustomerList.length}
@@ -477,23 +466,11 @@ export const CustomerInput = React.memo(({
                     }}
                   >
                     <div className="flex items-center gap-2 truncate">
-                      {onToggleFavorite && (
-                        <button
-                          type="button"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            onToggleFavorite(c);
-                          }}
-                          className="p-1 rounded hover:bg-[#232D44] transition-colors shrink-0 cursor-pointer"
-                          title={isFav ? 'Remove from favorites' : 'Add to favorites'}
-                        >
-                          <Star
-                            className={`w-3.5 h-3.5 ${
-                              isFav ? 'text-amber-300 fill-amber-300' : 'text-[#64748B] group-hover:text-[#94A3B8]'
-                            }`}
-                          />
-                        </button>
+                      {isFav && (
+                        <Star
+                          className="w-3.5 h-3.5 text-amber-300 fill-amber-300 shrink-0"
+                          title="Auto-Starred Top 10 (Last 3 Months)"
+                        />
                       )}
                       <span className="truncate">{c.name}</span>
                     </div>
@@ -522,7 +499,6 @@ export const SavePendingModal = ({
   pendingWhatsappNumber,
   setPendingWhatsappNumber,
   favoriteCustomerNames,
-  toggleCustomerFavorite,
   handleSavePending,
   pendingLoading
 }) => {
@@ -552,7 +528,6 @@ export const SavePendingModal = ({
               setWhatsappNumber={setPendingWhatsappNumber}
               isCredit={true}
               favoriteCustomers={favoriteCustomerNames}
-              onToggleFavorite={toggleCustomerFavorite}
             />
           </div>
           <button

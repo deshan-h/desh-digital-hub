@@ -9,6 +9,8 @@ import { notify } from '../../utils/toast';
 import { BannerEditModal, WorkersAiModal, ServiceEditModal, WorkEditModal } from './SettingsComponents';
 import SettingsProjectsTab from './SettingsProjectsTab';
 import SettingsAppearanceTab from './SettingsAppearanceTab';
+import SettingsSmsTab from './SettingsSmsTab';
+import { getSmsConfig, saveSmsConfigLocal, syncSmsConfigFromDb } from '../../services/smsService';
 import { getCachedStoreApps } from '../../constants/projectsData';
 import { applyAppearanceTheme, readStoredAppearance, DEFAULT_APPEARANCE } from '../../utils/appearanceTheme';
 import {
@@ -37,7 +39,8 @@ import {
   Palette,
   ChevronUp,
   ChevronDown,
-  Store
+  Store,
+  MessageSquare
 } from 'lucide-react';
 import Loader from '../../components/Loader';
 
@@ -78,9 +81,26 @@ const SECONDARY_BTN_CLASS =
 
 export default function Settings() {
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('hub'); // 'hub' | 'appearance' | 'ad-posts' | 'services' | 'our-works' | 'software-projects' | 'storage'
+  const [activeTab, setActiveTab] = useState('hub'); // 'hub' | 'appearance' | 'sms-gateway' | 'ad-posts' | 'services' | 'our-works' | 'software-projects' | 'storage'
   const [appearance, setAppearance] = useState(() => readStoredAppearance());
   const [savingAppearance, setSavingAppearance] = useState(false);
+  const [smsConfig, setSmsConfig] = useState(() => getSmsConfig());
+  const [savingSmsConfig, setSavingSmsConfig] = useState(false);
+
+  const handleSaveSmsConfig = async () => {
+    setSavingSmsConfig(true);
+    try {
+      const savedLocal = saveSmsConfigLocal(smsConfig);
+      setSmsConfig(savedLocal);
+      await settingsService.saveSetting('sms_config', savedLocal);
+      notify.success('Text.lk SMS Gateway settings saved!');
+    } catch (err) {
+      console.error('Error saving SMS config:', err);
+      notify.error('Saved locally, but failed to sync SMS config to cloud.');
+    } finally {
+      setSavingSmsConfig(false);
+    }
+  };
 
   const handleChangeAppearance = (next) => {
     const resolved = applyAppearanceTheme(next, true);
@@ -318,6 +338,12 @@ export default function Settings() {
         if (appearanceData && (appearanceData.sidebarColor || appearanceData.buttonColor)) {
           const synced = applyAppearanceTheme(appearanceData, true);
           setAppearance(synced);
+        }
+
+        // 5. Sync Text.lk SMS Gateway Configuration
+        const syncedSms = await syncSmsConfigFromDb(settingsService).catch(() => null);
+        if (active && syncedSms) {
+          setSmsConfig(syncedSms);
         }
       } catch (error) {
         console.error(error);
@@ -994,6 +1020,16 @@ export default function Settings() {
       badge: `${projectsCount} Apps`
     },
     {
+      id: 'sms-gateway',
+      title: 'SMS Gateway (Text.lk)',
+      description: 'Configure Text.lk API token, Sender ID, POS auto-send & test SMS delivery.',
+      icon: MessageSquare,
+      bannerBg: 'bg-[#22C55E]/12',
+      iconBox: 'bg-[#22C55E]/20 text-[#4ADE80] border border-[#22C55E]/30',
+      linkColor: 'text-[#4ADE80] hover:text-[#86EFAC]',
+      badge: smsConfig.apiToken ? 'Active' : 'Setup'
+    },
+    {
       id: 'storage',
       title: 'Cloud Storage & Diagnostics',
       description: 'Test Supabase latency, check Workers AI gateway & clear PWA browser cache.',
@@ -1168,6 +1204,18 @@ export default function Settings() {
             onSaveAppearance={handleSaveAppearance}
             onResetAppearance={handleResetAppearance}
             savingAppearance={savingAppearance}
+          />
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 0B: TEXT.LK SMS GATEWAY SETTINGS                     */}
+        {/* ======================================================== */}
+        {activeTab === 'sms-gateway' && (
+          <SettingsSmsTab
+            smsConfig={smsConfig}
+            onChangeSmsConfig={setSmsConfig}
+            onSaveSmsConfig={handleSaveSmsConfig}
+            savingSmsConfig={savingSmsConfig}
           />
         )}
 

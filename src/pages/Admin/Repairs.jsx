@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
 import { supabase } from '../../config/supabase';
 import { salesService, customerService } from '../../services/supabaseService';
+import { validateTextLkPhone } from '../../services/smsService';
 import { format, isToday } from 'date-fns';
 import { parseTimestamp } from '../../utils/helpers';
 import { notify } from '../../utils/toast';
@@ -15,6 +16,7 @@ import {
   RepairJobsTable
 } from './RepairDirectoryComponents';
 const InvoicePreviewModal = lazy(() => import('../../components/common/InvoicePreviewModal'));
+const SendSmsBillModal = lazy(() => import('../../components/common/SendSmsBillModal'));
 
 /** Persists a repair insert/update with extended columns and falls back to parts_used JSONB if migrations are not yet applied. */
 async function saveToRepairsTable(mode, id, basePayload, extendedColumns = {}) {
@@ -299,9 +301,18 @@ export default function Repairs({ user, fetchSales, isAdmin: propIsAdmin }) {
       ? `${editDeviceType} - ${brandModel.trim()}`
       : editDeviceType;
 
+    let normalizedWhatsapp = '';
+    if (editWhatsapp.trim()) {
+      const phoneCheck = validateTextLkPhone(editWhatsapp, { required: false });
+      if (!phoneCheck.valid) {
+        return notify.error(phoneCheck.error || 'Please enter a valid Text.lk phone number (e.g. 0719989000 or 94719989000).');
+      }
+      normalizedWhatsapp = phoneCheck.formatted;
+    }
+
     const jobData = {
       customerName: editCustomerName.trim(),
-      whatsapp: editWhatsapp,
+      whatsapp: normalizedWhatsapp,
       deviceType: displayDeviceType,
       serial: editSerial,
       issue: effectiveIssue,
@@ -518,13 +529,14 @@ export default function Repairs({ user, fetchSales, isAdmin: propIsAdmin }) {
       notify.success(`Job ${selectedRepair ? 'updated' : 'created'} successfully!`);
     } catch (err) {
       console.error(err);
-      notify.error('Error saving job');
+      notify.error(err?.message || 'Error saving job');
     }
   };
 
   // In-App Invoice Preview Modal state
   const [previewInvoice, setPreviewInvoice] = useState(null);
   const [previewOptions, setPreviewOptions] = useState({});
+  const [smsTargetJob, setSmsTargetJob] = useState(null);
 
   const printEstimate = (jobData) => {
     setPreviewInvoice(jobData);
@@ -1100,6 +1112,7 @@ export default function Repairs({ user, fetchSales, isAdmin: propIsAdmin }) {
             onOpenFinalBill={(job) => setFinalBillModalJob(job)}
             onStatusChange={handleQuickStatusChange}
             onWhatsApp={openWhatsAppChat}
+            onSendSms={(job) => setSmsTargetJob(job)}
             onDeleteJob={handleDeleteJob}
             onPageChange={setCurrentPage}
           />
@@ -1132,6 +1145,40 @@ export default function Repairs({ user, fetchSales, isAdmin: propIsAdmin }) {
             onClose={() => setPreviewInvoice(null)}
             invoiceData={previewInvoice}
             options={previewOptions}
+          />
+        )}
+        {smsTargetJob && (
+          <SendSmsBillModal
+            isOpen={!!smsTargetJob}
+            onClose={() => setSmsTargetJob(null)}
+            invoiceData={smsTargetJob}
+            options={{
+              isRepair: true,
+              isEstimate: smsTargetJob.status !== 'Completed' && smsTargetJob.status !== 'Paid'
+            }}
+            initialPhone={smsTargetJob.whatsapp || ''}
+            submitLabel={!smsTargetJob.whatsapp?.trim() ? 'Save & Send SMS' : 'Send SMS'}
+            onSent={async (res, usedPhone) => {
+              const normalizedPhone = res?.recipient || validateTextLkPhone(usedPhone).formatted || usedPhone;
+              if (normalizedPhone && !smsTargetJob.whatsapp?.trim()) {
+                try {
+                  if (smsTargetJob.customerName) {
+                    await customerService.findOrCreateCustomerByName(smsTargetJob.customerName, normalizedPhone);
+                  }
+                  if (smsTargetJob.id) {
+                    await supabase
+                      .from('repairs')
+                      .update({ whatsapp: normalizedPhone })
+                      .eq('id', smsTargetJob.id);
+                  }
+                  notify.success('Customer phone saved!');
+                  fetchData();
+                } catch (err) {
+                  console.error('Failed to save repair customer phone:', err);
+                  notify.error(err.message || 'Could not save phone number to customer account.');
+                }
+              }
+            }}
           />
         )}
       </Suspense>

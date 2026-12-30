@@ -1,30 +1,24 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
 import { 
   Users, 
-  Calendar, 
   Search, 
   ChevronLeft, 
   ChevronRight, 
   ChevronDown, 
   RotateCcw, 
-  ArrowUpDown, 
   Download, 
   Printer, 
-  TrendingUp, 
   ShoppingBag, 
-  DollarSign, 
   Clock, 
   Phone, 
-  MapPin, 
-  Star, 
   X, 
   Eye, 
-  Award, 
   MessageCircle, 
+  MessageSquare,
   Receipt,
   Crown,
-  Sparkles,
-  Filter
+  Filter,
+  MoreVertical
 } from 'lucide-react';
 import { 
   format, 
@@ -36,15 +30,16 @@ import {
   endOfDay, 
   formatDistanceToNow 
 } from 'date-fns';
-import { parseTimestamp } from '../../utils/helpers';
+import { parseTimestamp, computeAutoStarredCustomers } from '../../utils/helpers';
+import { buildCustomerFollowUpSms, validateTextLkPhone } from '../../services/smsService';
+import { customerService } from '../../services/supabaseService';
 import { notify } from '../../utils/toast';
+const SendSmsBillModal = lazy(() => import('../../components/common/SendSmsBillModal'));
 
-export default function Reports({ salesHistory = [], customersList = [], isAdmin = false }) {
+export default function Reports({ salesHistory = [], customersList = [] }) {
   // Month Navigation & Period Filter States
   const [monthFilterType, setMonthFilterType] = useState('this-month'); // 'this-month', 'last-month', 'all-time', 'today', 'this-week', 'this-year', 'custom-month'
   const [currentSelectedMonth, setCurrentSelectedMonth] = useState(new Date());
-  const [customStartDate, setCustomStartDate] = useState('');
-  const [customEndDate, setCustomEndDate] = useState('');
 
   // Sidebar Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -56,6 +51,26 @@ export default function Reports({ salesHistory = [], customersList = [], isAdmin
 
   // Customer Details Modal
   const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [smsCustomerTarget, setSmsCustomerTarget] = useState(null);
+  const [openActionMenu, setOpenActionMenu] = useState(null); // { cust, top, bottom, right, openUp }
+  const actionMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!openActionMenu) return undefined;
+    const handleClose = (e) => {
+      if (actionMenuRef.current?.contains(e.target)) return;
+      setOpenActionMenu(null);
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setOpenActionMenu(null);
+    };
+    document.addEventListener('mousedown', handleClose);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleClose);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [openActionMenu]);
 
   // Month Navigation Handlers
   const handlePrevMonth = () => {
@@ -135,6 +150,11 @@ export default function Reports({ salesHistory = [], customersList = [], isAdmin
     return Array.from(areas).sort();
   }, [customersList]);
 
+  const autoStarredInfo = useMemo(
+    () => computeAutoStarredCustomers(salesHistory, { months: 3, limit: 10 }),
+    [salesHistory]
+  );
+
   // Aggregate customer metrics from salesHistory
   const aggregatedCustomers = useMemo(() => {
     const customerMap = {};
@@ -147,7 +167,7 @@ export default function Reports({ salesHistory = [], customersList = [], isAdmin
           name: key,
           phone: cust.phone || '',
           area: cust.area || '',
-          mostVisited: !!cust.mostVisited,
+          mostVisited: autoStarredInfo.starredKeys.has(key.toLowerCase()),
           ordersCount: 0,
           spendValue: 0,
           lastCameDate: null,
@@ -172,7 +192,7 @@ export default function Reports({ salesHistory = [], customersList = [], isAdmin
           name: rawName,
           phone: matched?.phone || sale.phoneNumber || '',
           area: matched?.area || '',
-          mostVisited: !!matched?.mostVisited,
+          mostVisited: autoStarredInfo.starredKeys.has(rawName.toLowerCase()),
           ordersCount: 0,
           spendValue: 0,
           lastCameDate: null,
@@ -209,7 +229,7 @@ export default function Reports({ salesHistory = [], customersList = [], isAdmin
     });
 
     return Object.values(customerMap);
-  }, [salesHistory, customersList, startDate, endDate]);
+  }, [salesHistory, customersList, startDate, endDate, autoStarredInfo.starredKeys]);
 
   // Filter & Sort Customer Report Data
   const filteredCustomers = useMemo(() => {
@@ -716,28 +736,31 @@ export default function Reports({ salesHistory = [], customersList = [], isAdmin
                             className="py-2.5 px-3.5 text-center whitespace-nowrap align-middle"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <div className="flex items-center justify-center gap-1.5">
-                              {/* View Details Modal */}
+                            <div className="inline-flex items-center justify-center">
                               <button
-                                onClick={() => setSelectedCustomer(cust)}
-                                className="p-1.5 rounded-lg bg-slate-800 hover:bg-teal-500/20 text-slate-400 hover:text-teal-300 border border-slate-700 transition-all cursor-pointer"
-                                title="Inspect Order History"
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (openActionMenu?.cust?.name === cust.name) {
+                                    setOpenActionMenu(null);
+                                    return;
+                                  }
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  const openUp = rect.bottom + 150 > window.innerHeight;
+                                  setOpenActionMenu({
+                                    cust,
+                                    openUp,
+                                    top: rect.bottom + 6,
+                                    bottom: window.innerHeight - rect.top + 6,
+                                    right: Math.max(8, window.innerWidth - rect.right)
+                                  });
+                                }}
+                                className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white border border-slate-700/80 transition-colors cursor-pointer"
+                                title="Actions"
+                                aria-label="Customer report actions"
                               >
-                                <Eye className="w-3.5 h-3.5" />
+                                <MoreVertical className="w-4 h-4" />
                               </button>
-
-                              {/* WhatsApp Direct Chat */}
-                              {cust.phone ? (
-                                <a
-                                  href={`https://wa.me/${cust.phone.replace(/\D/g, '')}`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-300 border border-slate-700 transition-all cursor-pointer"
-                                  title="WhatsApp Customer"
-                                >
-                                  <Phone className="w-3.5 h-3.5" />
-                                </a>
-                              ) : null}
                             </div>
                           </td>
                         </tr>
@@ -879,15 +902,25 @@ export default function Reports({ salesHistory = [], customersList = [], isAdmin
             {/* Modal Footer */}
             <div className="p-4 border-t border-slate-800/80 bg-[#090d16] flex justify-between items-center shrink-0">
               {selectedCustomer.phone ? (
-                <a
-                  href={`https://wa.me/${selectedCustomer.phone.replace(/\D/g, '')}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500 hover:text-slate-950 text-xs font-bold border border-emerald-500/30 transition-all"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>WhatsApp Customer</span>
-                </a>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={`https://wa.me/${selectedCustomer.phone.replace(/\D/g, '')}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500 hover:text-slate-950 text-xs font-bold border border-emerald-500/30 transition-all"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>WhatsApp Customer</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setSmsCustomerTarget(selectedCustomer)}
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-500/15 text-blue-300 hover:bg-blue-500 hover:text-white text-xs font-bold border border-blue-500/30 transition-all cursor-pointer"
+                  >
+                    <MessageSquare className="w-4 h-4" />
+                    <span>SMS Customer</span>
+                  </button>
+                </div>
               ) : <div></div>}
 
               <button
@@ -901,6 +934,95 @@ export default function Reports({ salesHistory = [], customersList = [], isAdmin
           </div>
         </div>
       )}
+
+      {/* Fixed 3-Dot Action Dropdown Menu */}
+      {openActionMenu && (
+        <div
+          ref={actionMenuRef}
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            position: 'fixed',
+            ...(openActionMenu.openUp
+              ? { bottom: `${openActionMenu.bottom}px` }
+              : { top: `${openActionMenu.top}px` }),
+            right: `${openActionMenu.right}px`
+          }}
+          className="z-[80] w-48 bg-[#141B2A] border border-[#2A354D] rounded-xl shadow-2xl py-1.5 text-xs text-[#F8FAFC] animate-in fade-in duration-100"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              const target = openActionMenu.cust;
+              setOpenActionMenu(null);
+              setSelectedCustomer(target);
+            }}
+            className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors"
+          >
+            <Eye className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+            <span className="font-medium">Inspect Order History</span>
+          </button>
+
+          {openActionMenu.cust?.phone && (
+            <a
+              href={`https://wa.me/${openActionMenu.cust.phone.replace(/\D/g, '')}`}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => setOpenActionMenu(null)}
+              className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors"
+            >
+              <Phone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className="font-medium">WhatsApp Customer</span>
+            </a>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              const target = openActionMenu.cust;
+              setOpenActionMenu(null);
+              setSmsCustomerTarget(target);
+            }}
+            className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors"
+          >
+            <MessageSquare className="w-3.5 h-3.5 text-[#60A5FA] shrink-0" />
+            <span className="font-medium">Send SMS</span>
+          </button>
+        </div>
+      )}
+
+      <Suspense fallback={null}>
+        {smsCustomerTarget && (
+          <SendSmsBillModal
+            isOpen={!!smsCustomerTarget}
+            onClose={() => setSmsCustomerTarget(null)}
+            initialPhone={smsCustomerTarget.phone || ''}
+            presetMessage={buildCustomerFollowUpSms(smsCustomerTarget.name)}
+            modalTitle="Send SMS to Customer"
+            modalSubtitle={
+              smsCustomerTarget.phone
+                ? `${smsCustomerTarget.name || 'Customer'} • ${smsCustomerTarget.phone}`
+                : `${smsCustomerTarget.name || 'Customer'} • Enter mobile number to save & send`
+            }
+            messageLabel="Customer SMS"
+            submitLabel={!smsCustomerTarget.phone ? 'Save & Send SMS' : 'Send SMS'}
+            onSent={async (res, usedPhone) => {
+              const normalizedPhone = res?.recipient || validateTextLkPhone(usedPhone).formatted || usedPhone;
+              if (normalizedPhone && !smsCustomerTarget.phone && smsCustomerTarget.name) {
+                try {
+                  await customerService.findOrCreateCustomerByName(
+                    smsCustomerTarget.name,
+                    normalizedPhone,
+                    smsCustomerTarget.area || ''
+                  );
+                  notify.success('Customer phone saved!');
+                } catch (err) {
+                  notify.error(err?.message || 'Could not save phone number to customer account.');
+                }
+              }
+            }}
+          />
+        )}
+      </Suspense>
 
     </div>
   );

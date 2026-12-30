@@ -1,7 +1,9 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from 'react';
 import { inquiryService } from '../../services/supabaseService';
+import { buildInquiryReplySms } from '../../services/smsService';
 import { notify } from '../../utils/toast';
 import WhatsAppIcon from '../../components/common/WhatsAppIcon';
+const SendSmsBillModal = lazy(() => import('../../components/common/SendSmsBillModal'));
 import {
   MessageSquare,
   Phone,
@@ -69,6 +71,7 @@ export default function Inquiries() {
   const [selectedInquiryId, setSelectedInquiryId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [smsReplyTarget, setSmsReplyTarget] = useState(null);
 
   const fetchInquiries = useCallback(async () => {
     try {
@@ -700,14 +703,30 @@ export default function Inquiries() {
                 </div>
 
                 {activeInquiry.phone ? (
-                  <button
-                    type="button"
-                    onClick={() => handleReplyWhatsApp(activeInquiry)}
-                    className="px-4 py-2 rounded-lg bg-[#22C55E] hover:bg-[#16A34A] text-[#0B0F17] font-bold text-xs flex items-center gap-2 transition-colors duration-150 cursor-pointer"
-                  >
-                    <WhatsAppIcon className="w-4 h-4 shrink-0" />
-                    <span>Reply on WhatsApp</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleReplyWhatsApp(activeInquiry)}
+                      className="px-4 py-2 rounded-lg bg-[#22C55E] hover:bg-[#16A34A] text-[#0B0F17] font-bold text-xs flex items-center gap-2 transition-colors duration-150 cursor-pointer"
+                    >
+                      <WhatsAppIcon className="w-4 h-4 shrink-0" />
+                      <span>Reply on WhatsApp</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSmsReplyTarget({
+                          inquiry: activeInquiry,
+                          message: buildInquiryReplySms(activeInquiry.name, activeInquiry.service)
+                        })
+                      }
+                      className="px-4 py-2 rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] text-white font-semibold text-xs flex items-center gap-2 transition-colors duration-150 cursor-pointer"
+                    >
+                      <MessageSquare className="w-4 h-4 shrink-0" />
+                      <span>Reply via SMS</span>
+                    </button>
+                  </div>
                 ) : null}
               </div>
             </>
@@ -776,6 +795,27 @@ export default function Inquiries() {
           </div>
         </div>
       )}
+
+      {/* Send SMS Reply Modal */}
+      <Suspense fallback={null}>
+        {smsReplyTarget && (
+          <SendSmsBillModal
+            isOpen={!!smsReplyTarget}
+            onClose={() => setSmsReplyTarget(null)}
+            initialPhone={smsReplyTarget.inquiry?.phone || ''}
+            presetMessage={smsReplyTarget.message}
+            modalTitle="Reply via SMS"
+            modalSubtitle={`${smsReplyTarget.inquiry?.name || 'Customer'} • ${smsReplyTarget.inquiry?.service || 'Inquiry'}`}
+            messageLabel="SMS Reply Message"
+            submitLabel="Send SMS Reply"
+            onSent={async () => {
+              if (smsReplyTarget.inquiry?.id) {
+                await handleUpdateStatus(smsReplyTarget.inquiry.id, 'replied');
+              }
+            }}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

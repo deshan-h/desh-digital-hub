@@ -46,7 +46,7 @@ export const visitTracker = {
         try {
           const cached = localStorage.getItem(STORAGE_KEY);
           if (cached) visits = JSON.parse(cached);
-        } catch (e) {
+        } catch {
           visits = {};
         }
       }
@@ -69,7 +69,7 @@ export const visitTracker = {
           bc.postMessage({ type: 'VISIT_RECORDED', today, count: visits[today] });
           bc.close();
         }
-      } catch (e) {
+      } catch {
         // Fallback silently if BroadcastChannel not supported
       }
 
@@ -108,7 +108,7 @@ export const visitTracker = {
       try {
         const cached = localStorage.getItem(STORAGE_KEY);
         if (cached) visits = JSON.parse(cached);
-      } catch (e) {
+      } catch {
         visits = {};
       }
     }

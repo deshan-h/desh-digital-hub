@@ -10,7 +10,7 @@ import {
   TrendingUp,
   List,
   Calendar,
-  MoreHorizontal,
+  MoreVertical,
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
@@ -18,7 +18,8 @@ import {
   FileText,
   Eye,
   Pencil,
-  Lock
+  Lock,
+  MessageSquare
 } from 'lucide-react';
 import WhatsAppIcon from '../../components/common/WhatsAppIcon';
 import { Button, Badge, Card, DataTable } from '../../components/ui';
@@ -293,6 +294,7 @@ export function RepairJobsTable({
   onOpenFinalBill,
   onStatusChange,
   onWhatsApp,
+  onSendSms,
   onDeleteJob,
   onPageChange
 }) {
@@ -323,18 +325,33 @@ export function RepairJobsTable({
           </div>
           <div className="mt-0.5">
             {job.whatsapp ? (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onWhatsApp(e, job.whatsapp, job.customerName, job.id);
-                }}
-                className="inline-flex items-center gap-1 text-[11px] text-[#94A3B8] hover:text-[#22C55E] transition-colors cursor-pointer font-mono tabular-nums"
-                title="Open WhatsApp chat"
-              >
-                <span>{job.whatsapp}</span>
-                <WhatsAppIcon className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
-              </button>
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onWhatsApp(e, job.whatsapp, job.customerName, job.id);
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] text-[#94A3B8] hover:text-[#22C55E] transition-colors cursor-pointer font-mono tabular-nums"
+                  title="Open WhatsApp chat"
+                >
+                  <span>{job.whatsapp}</span>
+                  <WhatsAppIcon className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
+                </button>
+                {onSendSms && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSendSms(job);
+                    }}
+                    className="text-[#64748B] hover:text-[#60A5FA] transition-colors cursor-pointer"
+                    title="Send Repair Bill via SMS"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             ) : (
               <span className="text-[11px] text-[#64748B]">No phone</span>
             )}
@@ -479,12 +496,11 @@ export function RepairJobsTable({
                 e.stopPropagation();
                 onToggleMenu(job.id);
               }}
-              className="px-2.5 py-1 rounded-md text-[#CBD5E1] gap-1.5"
-              title="Open job actions"
+              className="p-1.5 rounded-md text-[#94A3B8] hover:text-[#F8FAFC]"
+              title="Actions"
+              aria-label="Job Actions"
             >
-              <MoreHorizontal className="w-3.5 h-3.5 text-[#94A3B8]" />
-              <span>Actions</span>
-              <ChevronDown className={`w-3 h-3 text-[#94A3B8] transition-transform duration-150 ${isMenuOpen ? 'rotate-180' : ''}`} />
+              <MoreVertical className="w-4 h-4" />
             </Button>
 
             {isMenuOpen && (
@@ -536,17 +552,32 @@ export function RepairJobsTable({
                 </button>
 
                 {job.whatsapp && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      onCloseMenu();
-                      onWhatsApp(e, job.whatsapp, job.customerName, job.id);
-                    }}
-                    className="w-full px-3 py-1.5 text-xs text-[#CBD5E1] hover:bg-[#1A2234] flex items-center gap-2 cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5 text-[#22C55E]" />
-                    <span>WhatsApp Customer</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        onCloseMenu();
+                        onWhatsApp(e, job.whatsapp, job.customerName, job.id);
+                      }}
+                      className="w-full px-3 py-1.5 text-xs text-[#CBD5E1] hover:bg-[#1A2234] flex items-center gap-2 cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5 text-[#22C55E]" />
+                      <span>WhatsApp Customer</span>
+                    </button>
+                    {onSendSms && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onCloseMenu();
+                          onSendSms(job);
+                        }}
+                        className="w-full px-3 py-1.5 text-xs text-[#CBD5E1] hover:bg-[#1A2234] flex items-center gap-2 cursor-pointer"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5 text-[#60A5FA]" />
+                        <span>Send Bill via SMS</span>
+                      </button>
+                    )}
+                  </>
                 )}
 
                 {!isCompletedOrPaid && (

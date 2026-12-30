@@ -88,3 +88,70 @@ export const getSaleTodayValue = (sale) => {
   }
   return Number(sale.amount || 0);
 };
+
+const IGNORED_AUTO_STAR_NAMES = new Set([
+  '',
+  'no name provided',
+  'walk-in',
+  'walk-in customer',
+  'valued customer',
+  'unnamed'
+]);
+
+/**
+ * Automatically identifies the top customers by bill count over the trailing N months (default: 3 months, top 10).
+ */
+export const computeAutoStarredCustomers = (salesHistory = [], { months = 3, limit = 10 } = {}) => {
+  const cutoff = new Date();
+  cutoff.setMonth(cutoff.getMonth() - months);
+  const cutoffMs = cutoff.getTime();
+
+  const statsMap = new Map();
+
+  for (const sale of salesHistory || []) {
+    const rawName = String(sale?.customerName || sale?.customer || '').trim();
+    const key = rawName.toLowerCase();
+    if (!key || IGNORED_AUTO_STAR_NAMES.has(key)) continue;
+
+    const saleDate = parseTimestamp(sale?.timestamp || sale?.createdAt || sale?.date);
+    const saleMs = saleDate && !Number.isNaN(saleDate.getTime()) ? saleDate.getTime() : 0;
+    if (saleMs < cutoffMs) continue;
+
+    let entry = statsMap.get(key);
+    if (!entry) {
+      entry = {
+        nameKey: key,
+        name: rawName,
+        billCount: 0,
+        totalSpend: 0,
+        latestTime: 0
+      };
+      statsMap.set(key, entry);
+    }
+
+    entry.billCount += 1;
+    entry.totalSpend += Number(sale?.amount || 0);
+    if (saleMs >= entry.latestTime) {
+      entry.latestTime = saleMs;
+      entry.name = rawName;
+    }
+  }
+
+  const ranked = Array.from(statsMap.values())
+    .sort((a, b) =>
+      b.billCount - a.billCount ||
+      b.totalSpend - a.totalSpend ||
+      b.latestTime - a.latestTime
+    )
+    .slice(0, limit);
+
+  const starredKeys = new Set(ranked.map((r) => r.nameKey));
+  const billCounts = new Map();
+  statsMap.forEach((v, k) => billCounts.set(k, v.billCount));
+
+  return {
+    starredKeys,
+    billCounts,
+    topList: ranked
+  };
+};

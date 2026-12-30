@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { parseTimestamp } from '../../utils/helpers';
+import { validateTextLkPhone, findDuplicateCustomer } from '../../services/smsService';
 import {
   Plus,
   User,
@@ -21,7 +22,12 @@ import {
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  MessageSquare,
+  MoreVertical,
+  Upload,
+  GitMerge,
+  Loader2
 } from 'lucide-react';
 
 export const WhatsAppIcon = ({ className = 'w-4 h-4' }) => (
@@ -30,76 +36,30 @@ export const WhatsAppIcon = ({ className = 'w-4 h-4' }) => (
   </svg>
 );
 
-/** Top header bar with view switcher, refresh action, and primary add trigger. */
+/** Top header bar with dynamic sub-view title, refresh action, CSV import, and add trigger. */
 export function CustomersHeader({
   activeCustomersTab,
-  onTabChange,
-  pendingCount,
-  totalCustomersCount,
   loading,
   onRefresh,
+  onOpenCsvImport,
   isAddFormOpen,
   onToggleAddForm
 }) {
+  const isDirectory = activeCustomersTab === 'all';
   return (
     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 shrink-0">
       <div>
         <h1 className="text-xl sm:text-2xl font-bold text-[#F8FAFC] tracking-tight">
-          Customers &amp; Dues
+          {isDirectory ? 'Customer Directory' : 'Customers & Dues'}
         </h1>
         <p className="text-xs text-[#94A3B8] mt-0.5">
-          Manage customer directory, credit balances, and account settlements
+          {isDirectory
+            ? 'Manage saved customer contacts, phone numbers, areas, and CSV imports'
+            : 'Track customer credit balances, overdue payments, and account settlements'}
         </p>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {/* Segmented Tab Switcher */}
-        <div className="flex items-center gap-1 bg-[#0F1521] border border-[#1E293B] p-1 rounded-lg">
-          <button
-            type="button"
-            onClick={() => onTabChange('dues')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors duration-150 cursor-pointer ${
-              activeCustomersTab === 'dues'
-                ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#60A5FA]'
-                : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1A2234]'
-            }`}
-          >
-            <DollarSign className="w-3.5 h-3.5" />
-            <span>Outstanding Dues</span>
-            <span
-              className={`text-[10px] font-mono px-1.5 py-0.5 rounded font-semibold ${
-                activeCustomersTab === 'dues'
-                  ? 'bg-[#3B82F6]/20 text-[#60A5FA]'
-                  : 'bg-[#1A2234] text-rose-400'
-              }`}
-            >
-              {pendingCount}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onTabChange('all')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors duration-150 cursor-pointer ${
-              activeCustomersTab === 'all'
-                ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#60A5FA]'
-                : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1A2234]'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Customer Directory</span>
-            <span
-              className={`text-[10px] font-mono px-1.5 py-0.5 rounded font-semibold ${
-                activeCustomersTab === 'all'
-                  ? 'bg-[#3B82F6]/20 text-[#60A5FA]'
-                  : 'bg-[#1A2234] text-[#94A3B8]'
-              }`}
-            >
-              {totalCustomersCount}
-            </span>
-          </button>
-        </div>
-
         <button
           type="button"
           onClick={onRefresh}
@@ -109,6 +69,18 @@ export function CustomersHeader({
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#3B82F6]' : ''}`} />
         </button>
+
+        {isDirectory && onOpenCsvImport && (
+          <button
+            type="button"
+            onClick={onOpenCsvImport}
+            className="px-3 py-2 rounded-lg bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[#CBD5E1] hover:text-[#F8FAFC] font-semibold text-xs transition-colors duration-150 flex items-center gap-1.5 cursor-pointer shrink-0"
+            title="Import Google Contacts CSV"
+          >
+            <Upload className="w-3.5 h-3.5 text-[#60A5FA]" />
+            <span>Import CSV</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -120,7 +92,7 @@ export function CustomersHeader({
           }`}
         >
           {isAddFormOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5 stroke-[2.5]" />}
-          <span>{isAddFormOpen ? 'Close Form' : activeCustomersTab === 'all' ? 'Add Customer' : 'Add Due'}</span>
+          <span>{isAddFormOpen ? 'Close Form' : isDirectory ? 'Add Customer' : 'Add Due'}</span>
         </button>
       </div>
     </div>
@@ -131,6 +103,8 @@ export function CustomersHeader({
 export function CustomersKpiCards({
   totalCustomersCount,
   favoriteCount,
+  withPhoneCount = 0,
+  areasCount = 0,
   totalPendingDues,
   pendingAccountsCount,
   totalAdvanceDues,
@@ -140,44 +114,84 @@ export function CustomersKpiCards({
   duesStatusFilter,
   onSelectCard
 }) {
-  const cards = [
-    {
-      id: 'directory',
-      label: 'Total Customers',
-      value: totalCustomersCount,
-      subtext: `${favoriteCount} frequent / starred`,
-      isActive: activeCustomersTab === 'all',
-      activeBorder: 'border-[#3B82F6]/50',
-      indicator: <Users className="w-4 h-4 text-[#3B82F6]" />
-    },
-    {
-      id: 'pending',
-      label: 'Outstanding Dues',
-      value: `Rs. ${totalPendingDues.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      subtext: `${pendingAccountsCount} accounts with arrears`,
-      isActive: activeCustomersTab === 'dues' && duesStatusFilter === 'PENDING',
-      activeBorder: 'border-rose-500/50',
-      indicator: <span className="w-2.5 h-2.5 rounded-full bg-rose-400 ring-4 ring-rose-400/15" />
-    },
-    {
-      id: 'advance',
-      label: 'Advance Balances',
-      value: `Rs. ${totalAdvanceDues.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      subtext: `${advanceAccountsCount} accounts in credit`,
-      isActive: activeCustomersTab === 'dues' && duesStatusFilter === 'ADVANCE',
-      activeBorder: 'border-amber-400/50',
-      indicator: <span className="w-2.5 h-2.5 rounded-full bg-amber-400 ring-4 ring-amber-400/15" />
-    },
-    {
-      id: 'settled',
-      label: 'Settled Accounts',
-      value: settledAccountsCount,
-      subtext: 'Zero outstanding balance',
-      isActive: activeCustomersTab === 'dues' && duesStatusFilter === 'SETTLED',
-      activeBorder: 'border-[#22C55E]/50',
-      indicator: <span className="w-2.5 h-2.5 rounded-full bg-[#22C55E] ring-4 ring-[#22C55E]/15" />
-    }
-  ];
+  const isDirectory = activeCustomersTab === 'all';
+  const cards = isDirectory
+    ? [
+        {
+          id: 'directory',
+          label: 'Total Contacts',
+          value: totalCustomersCount,
+          subtext: `${favoriteCount} starred contacts`,
+          isActive: true,
+          activeBorder: 'border-[#3B82F6]/50',
+          indicator: <Users className="w-4 h-4 text-[#3B82F6]" />
+        },
+        {
+          id: 'starred',
+          label: 'Starred / Favorites',
+          value: favoriteCount,
+          subtext: 'Auto Top 10 (3-mo bill count)',
+          isActive: false,
+          activeBorder: 'border-amber-400/50',
+          indicator: <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+        },
+        {
+          id: 'phones',
+          label: 'Phone Saved',
+          value: withPhoneCount,
+          subtext: 'Ready for SMS & WhatsApp',
+          isActive: false,
+          activeBorder: 'border-[#22C55E]/50',
+          indicator: <Phone className="w-4 h-4 text-[#22C55E]" />
+        },
+        {
+          id: 'areas',
+          label: 'Areas Covered',
+          value: areasCount,
+          subtext: 'Distinct customer towns',
+          isActive: false,
+          activeBorder: 'border-[#3B82F6]/50',
+          indicator: <MapPin className="w-4 h-4 text-[#60A5FA]" />
+        }
+      ]
+    : [
+        {
+          id: 'pending',
+          label: 'Outstanding Dues',
+          value: `Rs. ${totalPendingDues.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+          subtext: `${pendingAccountsCount} accounts with arrears`,
+          isActive: duesStatusFilter === 'PENDING',
+          activeBorder: 'border-rose-500/50',
+          indicator: <span className="w-2.5 h-2.5 rounded-full bg-rose-400 ring-4 ring-rose-400/15" />
+        },
+        {
+          id: 'advance',
+          label: 'Advance Balances',
+          value: `Rs. ${totalAdvanceDues.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+          subtext: `${advanceAccountsCount} accounts in credit`,
+          isActive: duesStatusFilter === 'ADVANCE',
+          activeBorder: 'border-amber-400/50',
+          indicator: <span className="w-2.5 h-2.5 rounded-full bg-amber-400 ring-4 ring-amber-400/15" />
+        },
+        {
+          id: 'net',
+          label: 'Net Receivable',
+          value: `Rs. ${(totalPendingDues - totalAdvanceDues).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+          subtext: 'Dues minus advances',
+          isActive: duesStatusFilter === 'ALL',
+          activeBorder: 'border-[#3B82F6]/50',
+          indicator: <DollarSign className="w-4 h-4 text-[#60A5FA]" />
+        },
+        {
+          id: 'settled',
+          label: 'Settled Accounts',
+          value: settledAccountsCount,
+          subtext: 'Zero outstanding balance',
+          isActive: duesStatusFilter === 'SETTLED',
+          activeBorder: 'border-[#22C55E]/50',
+          indicator: <span className="w-2.5 h-2.5 rounded-full bg-[#22C55E] ring-4 ring-[#22C55E]/15" />
+        }
+      ];
 
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 shrink-0">
@@ -185,10 +199,10 @@ export function CustomersKpiCards({
         <button
           key={card.id}
           type="button"
-          onClick={() => onSelectCard(card.id)}
-          className={`text-left bg-[#141B2A] border rounded-[12px] p-4 flex flex-col justify-between transition-colors duration-150 cursor-pointer ${
-            card.isActive ? card.activeBorder : 'border-[#1F2A3F] hover:border-[#2A354D]'
-          }`}
+          onClick={() => !isDirectory && onSelectCard(card.id)}
+          className={`text-left bg-[#141B2A] border rounded-[12px] p-4 flex flex-col justify-between transition-colors duration-150 ${
+            isDirectory ? 'cursor-default' : 'cursor-pointer'
+          } ${card.isActive ? card.activeBorder : 'border-[#1F2A3F] hover:border-[#2A354D]'}`}
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-[#94A3B8]">{card.label}</span>
@@ -295,14 +309,22 @@ export function CustomersFiltersBar({
       {/* Sort By */}
       <div className="relative">
         <select
-          value={sortBy}
+          value={
+            activeCustomersTab === 'all' && (sortBy === 'due-desc' || sortBy === 'advance-desc')
+              ? 'name-asc'
+              : sortBy
+          }
           onChange={(e) => onSortByChange(e.target.value)}
           className="appearance-none bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] rounded-lg pl-3 pr-7 py-1.5 text-xs font-medium text-[#CBD5E1] focus:outline-none cursor-pointer"
         >
-          <option value="due-desc">Highest Due (Rs ↓)</option>
-          <option value="advance-desc">Advance Balance (Rs ↓)</option>
-          <option value="fav-desc">Favorites First</option>
+          {activeCustomersTab !== 'all' && (
+            <>
+              <option value="due-desc">Highest Due (Rs ↓)</option>
+              <option value="advance-desc">Advance Balance (Rs ↓)</option>
+            </>
+          )}
           <option value="name-asc">Customer Name (A-Z)</option>
+          <option value="fav-desc">Favorites First</option>
         </select>
         <ChevronDown className="w-3.5 h-3.5 text-[#94A3B8] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
       </div>
@@ -350,6 +372,17 @@ export const AddCustomerForm = ({
 }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
+
+  const phoneCheck = phone.trim() ? validateTextLkPhone(phone, { required: true }) : null;
+  const { duplicateNameCustomer, duplicatePhoneCustomer } = findDuplicateCustomer(directoryRecords, {
+    name: activeCustomersTab === 'all' ? name : '',
+    phone: phoneCheck?.valid ? phoneCheck.formatted : phone,
+    excludeNameKey: activeCustomersTab === 'dues' ? name : null
+  });
+  const hasValidationError =
+    (activeCustomersTab === 'all' && Boolean(duplicateNameCustomer)) ||
+    Boolean(phoneCheck && !phoneCheck.valid) ||
+    Boolean(duplicatePhoneCustomer);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -414,7 +447,9 @@ export const AddCustomerForm = ({
                     {directoryRecords?.length === 0 ? (
                       <div className="px-3 py-2 text-xs text-[#64748B]">No customers found</div>
                     ) : (
-                      directoryRecords?.map((c) => (
+                      [...(directoryRecords || [])]
+                        .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
+                        .map((c) => (
                         <button
                           key={c.id}
                           type="button"
@@ -439,11 +474,21 @@ export const AddCustomerForm = ({
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] rounded-lg pl-9 pr-3 py-2 text-xs text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none transition-colors"
+                className={`w-full bg-[#1A2234] border ${
+                  duplicateNameCustomer
+                    ? 'border-rose-500/70 focus:border-rose-400 focus:ring-rose-500'
+                    : 'border-[#2A354D] focus:border-[#3B82F6] focus:ring-[#3B82F6]'
+                } focus:ring-1 rounded-lg pl-9 pr-3 py-2 text-xs text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none transition-colors`}
                 placeholder="e.g. Nimal Perera"
               />
             )}
           </div>
+          {activeCustomersTab === 'all' && duplicateNameCustomer && (
+            <p className="mt-1 text-[10px] text-rose-400 flex items-center gap-1">
+              <AlertCircle className="w-3 h-3 shrink-0" />
+              <span>Duplicate name: &ldquo;{duplicateNameCustomer.name}&rdquo; already exists</span>
+            </p>
+          )}
         </div>
 
         <div>
@@ -457,10 +502,34 @@ export const AddCustomerForm = ({
               required
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              className="w-full bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] rounded-lg pl-9 pr-3 py-2 text-xs text-[#F8FAFC] placeholder:text-[#64748B] font-mono focus:outline-none transition-colors"
-              placeholder="e.g. 0712345678"
+              className={`w-full bg-[#1A2234] border ${
+                (phoneCheck && !phoneCheck.valid) || duplicatePhoneCustomer
+                  ? 'border-rose-500/70 focus:border-rose-400 focus:ring-rose-500'
+                  : 'border-[#2A354D] focus:border-[#3B82F6] focus:ring-[#3B82F6]'
+              } focus:ring-1 rounded-lg pl-9 pr-3 py-2 text-xs text-[#F8FAFC] placeholder:text-[#64748B] font-mono focus:outline-none transition-colors`}
+              placeholder="0712345678 or 94712345678"
             />
           </div>
+          {phone.trim() && (
+            <div className="mt-1 text-[10px] font-mono">
+              {phoneCheck && !phoneCheck.valid ? (
+                <span className="text-rose-400 flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3 shrink-0" />
+                  <span>{phoneCheck.error}</span>
+                </span>
+              ) : duplicatePhoneCustomer ? (
+                <span className="text-rose-400 flex items-center gap-1 font-sans">
+                  <AlertCircle className="w-3 h-3 shrink-0" />
+                  <span>Number already used by &ldquo;{duplicatePhoneCustomer.name}&rdquo;</span>
+                </span>
+              ) : (
+                <span className="text-[#4ADE80] flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                  <span>Text.lk: {phoneCheck?.formatted}</span>
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {activeCustomersTab === 'all' && (
@@ -538,8 +607,8 @@ export const AddCustomerForm = ({
 
         <button
           type="submit"
-          disabled={isSubmitting}
-          className="w-full bg-[#3B82F6] hover:bg-[#2563EB] text-white font-semibold text-xs py-2 px-4 rounded-lg transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+          disabled={isSubmitting || hasValidationError}
+          className="w-full bg-[#3B82F6] hover:bg-[#2563EB] text-white font-semibold text-xs py-2 px-4 rounded-lg transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
         >
           {isSubmitting ? 'Saving...' : 'Save Record'}
         </button>
@@ -547,6 +616,66 @@ export const AddCustomerForm = ({
     </div>
   );
 };
+
+/** Bulk actions toolbar shown when 1 or more customers are checked in the table. */
+export function CustomersBulkActionBar({
+  selectedCount,
+  totalFilteredCount,
+  onSelectAllFiltered,
+  onClearSelection,
+  onOpenMerge,
+  onOpenBulkDelete
+}) {
+  if (selectedCount === 0) return null;
+
+  return (
+    <div className="bg-[#141B2A] border border-[#3B82F6]/40 rounded-[12px] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5 shrink-0 animate-in fade-in duration-150">
+      <div className="flex flex-wrap items-center gap-2.5 text-xs">
+        <span className="px-2.5 py-0.5 rounded-full bg-[#3B82F6]/15 border border-[#3B82F6]/40 text-[#60A5FA] font-mono font-semibold">
+          {selectedCount} selected
+        </span>
+        {totalFilteredCount > selectedCount && (
+          <button
+            type="button"
+            onClick={onSelectAllFiltered}
+            className="text-[11px] font-medium text-[#60A5FA] hover:text-[#93C5FD] cursor-pointer underline"
+          >
+            Select all {totalFilteredCount}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onClearSelection}
+          className="text-[11px] font-medium text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
+        >
+          Clear
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={selectedCount < 2}
+          onClick={onOpenMerge}
+          title={selectedCount < 2 ? 'Select at least 2 customers to merge' : 'Merge selected customers into one profile'}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#3B82F6]/15 hover:bg-[#3B82F6]/25 border border-[#3B82F6]/40 text-[#60A5FA] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          <GitMerge className="w-3.5 h-3.5" />
+          <span>Merge ({selectedCount})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenBulkDelete}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-400 text-xs font-semibold transition-colors cursor-pointer"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+          <span>Delete</span>
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /** Paginated customers & dues data table with inline phone/area editing and quick settle. */
 export function CustomersTable({
@@ -571,33 +700,76 @@ export function CustomersTable({
   onStartPay,
   onCancelPay,
   onConfirmPay,
-  onToggleFavorite,
   onSelectCustomer,
   onWhatsAppReminder,
+  onSmsReminder,
+  onDirectWhatsApp,
+  onDirectSms,
   onDeleteCustomerOrGroup,
+  selectedKeys,
+  onToggleSelect,
+  onToggleSelectPage,
   onResetFilters,
   onPageChange
 }) {
+  const [openMenuState, setOpenMenuState] = useState(null); // { group, top, bottom, right, openUp }
+  const actionMenuRef = useRef(null);
+
+  const pageKeys = paginatedGroups.map((g) => g.nameKey);
+  const selectedOnPageCount = pageKeys.filter((k) => selectedKeys?.has(k)).length;
+  const allPageSelected = pageKeys.length > 0 && selectedOnPageCount === pageKeys.length;
+
+  useEffect(() => {
+    if (!openMenuState) return undefined;
+    const handleClose = (e) => {
+      if (actionMenuRef.current?.contains(e.target)) return;
+      setOpenMenuState(null);
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setOpenMenuState(null);
+    };
+    document.addEventListener('mousedown', handleClose);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleClose);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [openMenuState]);
+
   return (
     <div className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] overflow-hidden flex-1 min-h-0 flex flex-col">
       <div className="overflow-x-auto overflow-y-auto flex-1 custom-scrollbar">
         <table className="w-full text-xs text-left border-collapse">
           <thead className="sticky top-0 z-10 bg-[#0F1521] border-b border-[#1E293B]">
             <tr className="text-[#64748B] text-[10px] uppercase font-semibold tracking-wider">
-              <th className="py-3 px-3 text-center w-10">★</th>
+              <th className="py-3 pl-3.5 pr-1.5 text-center w-9">
+                <input
+                  type="checkbox"
+                  checked={allPageSelected}
+                  ref={(el) => {
+                    if (el) el.indeterminate = selectedOnPageCount > 0 && !allPageSelected;
+                  }}
+                  onChange={() => onToggleSelectPage && onToggleSelectPage(pageKeys)}
+                  className="rounded border-[#2A354D] text-[#3B82F6] focus:ring-[#3B82F6] focus:ring-offset-0 bg-[#1A2234] cursor-pointer align-middle"
+                  title="Select all on this page"
+                />
+              </th>
+              <th className="py-3 px-2 text-center w-9">★</th>
               <th className="py-3 px-3.5 whitespace-nowrap">Customer Name</th>
               <th className="py-3 px-3.5 whitespace-nowrap w-40">Phone Number</th>
               <th className="py-3 px-3.5 whitespace-nowrap w-40 hidden sm:table-cell">Area / Town</th>
-              <th className="py-3 px-3.5 text-right whitespace-nowrap w-44">
-                {activeCustomersTab === 'all' ? 'Account Balance' : 'Outstanding Balance'}
-              </th>
+              {activeCustomersTab !== 'all' && (
+                <th className="py-3 px-3.5 text-right whitespace-nowrap w-44">
+                  Outstanding Balance
+                </th>
+              )}
               <th className="py-3 px-3.5 text-right whitespace-nowrap w-44">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#1F2A3F]">
             {loading ? (
               <tr>
-                <td colSpan={6} className="py-14 text-center text-[#94A3B8]">
+                <td colSpan={activeCustomersTab === 'all' ? 6 : 7} className="py-14 text-center text-[#94A3B8]">
                   <div className="flex flex-col items-center justify-center gap-2">
                     <RefreshCw className="w-5 h-5 animate-spin text-[#3B82F6]" />
                     <span className="text-xs font-medium">Loading customer records...</span>
@@ -606,7 +778,7 @@ export function CustomersTable({
               </tr>
             ) : paginatedGroups.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-14 text-center">
+                <td colSpan={activeCustomersTab === 'all' ? 6 : 7} className="py-14 text-center">
                   <div className="flex flex-col items-center justify-center gap-2 text-[#64748B]">
                     <Users className="w-9 h-9 stroke-[1.5] text-[#64748B]" />
                     <p className="text-sm font-semibold text-[#CBD5E1]">No customer records found</p>
@@ -626,23 +798,46 @@ export function CustomersTable({
                 const isPaying = payingRecordId === group.nameKey;
                 const isEditingPhone = editingRecordId === group.nameKey && editingField === 'phone';
                 const isEditingArea = editingRecordId === group.nameKey && editingField === 'area';
+                const isSelected = Boolean(selectedKeys?.has(group.nameKey));
 
                 return (
                   <tr
                     key={group.nameKey}
-                    className="hover:bg-[#1A2234]/50 transition-colors duration-150 group cursor-pointer"
-                    onClick={() => onSelectCustomer(group)}
+                    className={`transition-colors duration-150 group ${
+                      isSelected ? 'bg-[#3B82F6]/10 hover:bg-[#3B82F6]/15' : 'hover:bg-[#1A2234]/50'
+                    } ${activeCustomersTab !== 'all' ? 'cursor-pointer' : ''}`}
+                    onClick={() => {
+                      if (activeCustomersTab !== 'all') onSelectCustomer(group);
+                    }}
                   >
-                    {/* Favorite Star */}
+                    {/* Row Selection Checkbox */}
                     <td
-                      className="py-2.5 px-3 text-center align-middle"
-                      onClick={(e) => onToggleFavorite(group, e)}
+                      className="py-2.5 pl-3.5 pr-1.5 text-center align-middle"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => onToggleSelect && onToggleSelect(group.nameKey)}
+                        className="rounded border-[#2A354D] text-[#3B82F6] focus:ring-[#3B82F6] focus:ring-offset-0 bg-[#1A2234] cursor-pointer align-middle"
+                        aria-label={`Select ${group.name}`}
+                      />
+                    </td>
+
+                    {/* Auto Favorite Star (Top 10 by 3-month bill count) */}
+                    <td
+                      className="py-2.5 px-2 text-center align-middle"
+                      title={
+                        group.mostVisited
+                          ? `Auto-starred • Top 10 (${group.recentBillCount || 0} bills in last 3 months)`
+                          : `${group.recentBillCount || 0} bills in last 3 months`
+                      }
                     >
                       <Star
-                        className={`w-4 h-4 transition-colors cursor-pointer inline-block ${
+                        className={`w-4 h-4 inline-block ${
                           group.mostVisited
                             ? 'text-amber-400 fill-amber-400'
-                            : 'text-[#64748B] hover:text-amber-400'
+                            : 'text-[#334155]'
                         }`}
                       />
                     </td>
@@ -657,7 +852,7 @@ export function CustomersTable({
                           <div className="font-semibold text-[#F8FAFC] text-xs truncate max-w-[200px]">
                             {group.name}
                           </div>
-                          {group.records.length > 0 && (
+                          {activeCustomersTab !== 'all' && group.records.length > 0 && (
                             <div className="text-[11px] text-[#64748B]">
                               {group.records.length} {group.records.length === 1 ? 'entry' : 'entries'}
                             </div>
@@ -770,22 +965,24 @@ export function CustomersTable({
                       )}
                     </td>
 
-                    {/* Balance / Status */}
-                    <td className="py-2.5 px-3.5 text-right whitespace-nowrap align-middle">
-                      {group.hasPending ? (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/30 font-mono font-semibold text-rose-400 text-xs">
-                          -Rs. {group.totalPending.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </span>
-                      ) : group.hasAdvance ? (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#3B82F6]/15 border border-[#3B82F6]/40 font-mono font-semibold text-[#60A5FA] text-xs">
-                          +Rs. {group.advanceBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#22C55E]/10 border border-[#22C55E]/30 font-medium text-[#22C55E] text-[11px]">
-                          Settled
-                        </span>
-                      )}
-                    </td>
+                    {/* Balance / Status (Outstanding Dues view only) */}
+                    {activeCustomersTab !== 'all' && (
+                      <td className="py-2.5 px-3.5 text-right whitespace-nowrap align-middle">
+                        {group.hasPending ? (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/30 font-mono font-semibold text-rose-400 text-xs">
+                            -Rs. {group.totalPending.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        ) : group.hasAdvance ? (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#3B82F6]/15 border border-[#3B82F6]/40 font-mono font-semibold text-[#60A5FA] text-xs">
+                            +Rs. {group.advanceBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#22C55E]/10 border border-[#22C55E]/30 font-medium text-[#22C55E] text-[11px]">
+                            Settled
+                          </span>
+                        )}
+                      </td>
+                    )}
 
                     {/* Actions */}
                     <td
@@ -825,46 +1022,30 @@ export function CustomersTable({
                             </button>
                           </div>
                         ) : (
-                          <>
-                            {group.hasPending && (
-                              <button
-                                type="button"
-                                onClick={() => onWhatsAppReminder(group)}
-                                className="p-1.5 rounded-lg bg-[#22C55E]/10 hover:bg-[#22C55E]/20 text-[#22C55E] border border-[#22C55E]/30 transition-colors cursor-pointer"
-                                title="Send WhatsApp Reminder"
-                              >
-                                <WhatsAppIcon className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-
-                            {!group.hasAdvance && (
-                              <button
-                                type="button"
-                                onClick={() => onStartPay(group)}
-                                className="px-2.5 py-1 rounded-lg bg-[#3B82F6]/15 hover:bg-[#3B82F6]/25 text-[#60A5FA] border border-[#3B82F6]/40 text-xs font-semibold transition-colors cursor-pointer"
-                              >
-                                Pay
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={() => onSelectCustomer(group)}
-                              className="p-1.5 rounded-lg bg-[#1A2234] hover:bg-[#232D44] text-[#94A3B8] hover:text-[#F8FAFC] border border-[#2A354D] transition-colors cursor-pointer"
-                              title="View Customer Records"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => onDeleteCustomerOrGroup(group)}
-                              className="p-1.5 rounded-lg bg-[#1A2234] hover:bg-rose-500/15 text-[#94A3B8] hover:text-rose-400 border border-[#2A354D] hover:border-rose-500/30 transition-colors cursor-pointer"
-                              title={activeCustomersTab === 'all' ? 'Delete Customer' : 'Clear Dues'}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (openMenuState?.group?.nameKey === group.nameKey) {
+                                setOpenMenuState(null);
+                                return;
+                              }
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const openUp = rect.bottom + 200 > window.innerHeight;
+                              setOpenMenuState({
+                                group,
+                                openUp,
+                                top: rect.bottom + 6,
+                                bottom: window.innerHeight - rect.top + 6,
+                                right: Math.max(8, window.innerWidth - rect.right)
+                              });
+                            }}
+                            className="p-1.5 rounded-lg bg-[#1A2234] hover:bg-[#232D44] text-[#94A3B8] hover:text-[#F8FAFC] border border-[#2A354D] transition-colors cursor-pointer"
+                            title="Actions"
+                            aria-label="Customer actions"
+                          >
+                            <MoreVertical className="w-4 h-4" />
+                          </button>
                         )}
                       </div>
                     </td>
@@ -933,6 +1114,139 @@ export function CustomersTable({
           </button>
         </div>
       </div>
+
+      {/* Fixed 3-Dot Action Dropdown Menu */}
+      {openMenuState && (
+        <div
+          ref={actionMenuRef}
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            position: 'fixed',
+            ...(openMenuState.openUp
+              ? { bottom: `${openMenuState.bottom}px` }
+              : { top: `${openMenuState.top}px` }),
+            right: `${openMenuState.right}px`
+          }}
+          className="z-[80] w-48 bg-[#141B2A] border border-[#2A354D] rounded-xl shadow-2xl py-1.5 text-xs text-[#F8FAFC] animate-in fade-in duration-100"
+        >
+          {activeCustomersTab === 'all' ? (
+            <>
+              {openMenuState.group.phone && (
+                <>
+                  {onDirectWhatsApp && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = openMenuState.group;
+                        setOpenMenuState(null);
+                        onDirectWhatsApp(target);
+                      }}
+                      className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors"
+                    >
+                      <WhatsAppIcon className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
+                      <span className="font-medium">WhatsApp Chat</span>
+                    </button>
+                  )}
+
+                  {onDirectSms && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = openMenuState.group;
+                        setOpenMenuState(null);
+                        onDirectSms(target);
+                      }}
+                      className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5 text-[#60A5FA] shrink-0" />
+                      <span className="font-medium">Send SMS</span>
+                    </button>
+                  )}
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              {!openMenuState.group.hasAdvance && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = openMenuState.group;
+                    setOpenMenuState(null);
+                    onStartPay(target);
+                  }}
+                  className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors text-[#60A5FA]"
+                >
+                  <DollarSign className="w-3.5 h-3.5 shrink-0" />
+                  <span className="font-medium">Pay / Settle Balance</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openMenuState.group;
+                  setOpenMenuState(null);
+                  onSelectCustomer(target);
+                }}
+                className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors"
+              >
+                <Eye className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
+                <span className="font-medium">View Customer Records</span>
+              </button>
+
+              {openMenuState.group.hasPending && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = openMenuState.group;
+                      setOpenMenuState(null);
+                      onWhatsAppReminder(target);
+                    }}
+                    className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors"
+                  >
+                    <WhatsAppIcon className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
+                    <span className="font-medium">WhatsApp Reminder</span>
+                  </button>
+
+                  {onSmsReminder && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = openMenuState.group;
+                        setOpenMenuState(null);
+                        onSmsReminder(target);
+                      }}
+                      className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5 text-[#60A5FA] shrink-0" />
+                      <span className="font-medium">SMS Due Reminder</span>
+                    </button>
+                  )}
+                </>
+              )}
+            </>
+          )}
+
+          <div className="my-1 border-t border-[#1E293B]" />
+
+          <button
+            type="button"
+            onClick={() => {
+              const target = openMenuState.group;
+              setOpenMenuState(null);
+              onDeleteCustomerOrGroup(target);
+            }}
+            className="w-full px-3.5 py-2 text-left hover:bg-rose-500/10 text-rose-400 flex items-center gap-2.5 cursor-pointer transition-colors"
+          >
+            <Trash2 className="w-3.5 h-3.5 shrink-0" />
+            <span className="font-medium">
+              {activeCustomersTab === 'all' ? 'Delete Customer' : 'Clear Dues'}
+            </span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -949,7 +1263,8 @@ export const CustomerHistoryModal = ({
   handlePartialPayment,
   toggleStatus,
   handleDelete,
-  onSendWhatsAppReminder
+  onSendWhatsAppReminder,
+  onSendSmsReminder
 }) => {
   if (!customer) return null;
 
@@ -999,6 +1314,17 @@ export const CustomerHistoryModal = ({
               >
                 <WhatsAppIcon className="w-3.5 h-3.5" />
                 <span>WhatsApp Reminder</span>
+              </button>
+            )}
+            {customer.hasPending && onSendSmsReminder && (
+              <button
+                type="button"
+                onClick={() => onSendSmsReminder(customer)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#60A5FA] hover:bg-[#3B82F6] hover:text-white transition-colors text-xs font-semibold cursor-pointer"
+                title="Send SMS Due Reminder"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span>SMS Reminder</span>
               </button>
             )}
             <button
@@ -1210,9 +1536,17 @@ export const CustomerPhoneModal = ({
   setPhoneInput,
   onClose,
   onSaveAndSend,
-  isSaving
+  isSaving,
+  existingCustomers = []
 }) => {
   if (!isOpen || !customer) return null;
+  const phoneCheck = phoneInput.trim() ? validateTextLkPhone(phoneInput, { required: true }) : null;
+  const { duplicatePhoneCustomer } = findDuplicateCustomer(existingCustomers, {
+    phone: phoneCheck?.valid ? phoneCheck.formatted : phoneInput,
+    excludeId: customer.directoryId || null,
+    excludeNameKey: customer.nameKey || customer.name
+  });
+  const canSubmit = !isSaving && Boolean(phoneCheck?.valid) && !duplicatePhoneCustomer;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B0F17]/80">
@@ -1220,7 +1554,7 @@ export const CustomerPhoneModal = ({
         {/* Elevated Modal Header */}
         <div className="px-5 py-4 bg-[#0F1521] border-b border-[#1E293B] flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#22C55E]/10 border border-[#22C55E]/30 flex items-center justify-center text-[#22C55E]">
+            <div className="w-9 h-9 rounded-lg border flex items-center justify-center bg-[#22C55E]/10 border-[#22C55E]/30 text-[#22C55E]">
               <WhatsAppIcon className="w-5 h-5" />
             </div>
             <div>
@@ -1261,20 +1595,41 @@ export const CustomerPhoneModal = ({
                 type="tel"
                 value={phoneInput}
                 onChange={(e) => setPhoneInput(e.target.value)}
-                placeholder="e.g. 071 234 5678"
+                placeholder="0712345678 or 94712345678"
                 autoFocus
                 className="w-full bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] rounded-lg pl-9 pr-3 py-2 text-xs text-[#F8FAFC] placeholder:text-[#64748B] font-mono focus:outline-none transition-colors"
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
+                  if (e.key === 'Enter' && canSubmit) {
                     e.preventDefault();
                     onSaveAndSend();
                   }
                 }}
               />
             </div>
-            <p className="text-[11px] text-[#64748B] mt-1.5">
-              This phone number will be saved to the customer&apos;s account for future notices.
-            </p>
+            {phoneInput.trim() ? (
+              <div className="mt-1.5 text-[11px] font-mono">
+                {phoneCheck && !phoneCheck.valid ? (
+                  <span className="text-rose-400 flex items-center gap-1">
+                    <AlertCircle className="w-3 h-3 shrink-0" />
+                    <span>{phoneCheck.error}</span>
+                  </span>
+                ) : duplicatePhoneCustomer ? (
+                  <span className="text-rose-400 flex items-center gap-1 font-sans">
+                    <AlertCircle className="w-3 h-3 shrink-0" />
+                    <span>Already registered to &ldquo;{duplicatePhoneCustomer.name}&rdquo;</span>
+                  </span>
+                ) : (
+                  <span className="text-[#4ADE80] flex items-center gap-1">
+                    <CheckCircle2 className="w-3 h-3 shrink-0" />
+                    <span>Text.lk format: {phoneCheck?.formatted}</span>
+                  </span>
+                )}
+              </div>
+            ) : (
+              <p className="text-[11px] text-[#64748B] mt-1.5">
+                Saved in Text.lk format (e.g. 94712345678) for future notices.
+              </p>
+            )}
           </div>
         </div>
 
@@ -1290,8 +1645,8 @@ export const CustomerPhoneModal = ({
           <button
             type="button"
             onClick={onSaveAndSend}
-            disabled={isSaving}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#22C55E] hover:bg-[#16A34A] rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+            disabled={!canSubmit}
+            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-[#22C55E] hover:bg-[#16A34A]"
           >
             <WhatsAppIcon className="w-3.5 h-3.5" />
             <span>{isSaving ? 'Saving...' : 'Save & Send WhatsApp'}</span>
@@ -1299,5 +1654,223 @@ export const CustomerPhoneModal = ({
         </div>
       </div>
     </div>
+  );
+};
+
+function MergeCustomersModalContent({
+  selectedGroups,
+  onClose,
+  onConfirmMerge,
+  isMerging
+}) {
+  const defaultPrimary =
+    selectedGroups.find((g) => g.directoryId && g.phone) ||
+    selectedGroups.find((g) => g.directoryId) ||
+    selectedGroups[0];
+
+  const [primaryKey, setPrimaryKey] = useState(defaultPrimary.nameKey);
+  const [targetName, setTargetName] = useState(defaultPrimary.name || '');
+  const [targetPhone, setTargetPhone] = useState(
+    defaultPrimary.phone || selectedGroups.find((g) => g.phone)?.phone || ''
+  );
+  const [targetArea, setTargetArea] = useState(
+    defaultPrimary.area || selectedGroups.find((g) => g.area)?.area || ''
+  );
+
+  const handleSelectPrimary = (group) => {
+    setPrimaryKey(group.nameKey);
+    setTargetName(group.name || '');
+    setTargetPhone(group.phone || selectedGroups.find((g) => g.phone)?.phone || '');
+    setTargetArea(group.area || selectedGroups.find((g) => g.area)?.area || '');
+  };
+
+  const mergePhoneCheck = targetPhone.trim() ? validateTextLkPhone(targetPhone, { required: false }) : null;
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!targetName.trim()) return;
+    if (mergePhoneCheck && !mergePhoneCheck.valid) return;
+    const primaryGroup = selectedGroups.find((g) => g.nameKey === primaryKey) || selectedGroups[0];
+    const duplicateDirectoryIds = selectedGroups
+      .filter((g) => g.nameKey !== primaryGroup.nameKey && g.directoryId)
+      .map((g) => g.directoryId);
+    const dueRecordIds = selectedGroups
+      .filter((g) => g.nameKey !== primaryGroup.nameKey)
+      .flatMap((g) => (g.records || []).map((r) => r.id).filter(Boolean));
+
+    onConfirmMerge({
+      primaryDirectoryId: primaryGroup.directoryId || null,
+      targetName: targetName.trim(),
+      targetPhone: mergePhoneCheck ? mergePhoneCheck.formatted : '',
+      targetArea: targetArea.trim(),
+      targetMostVisited: false,
+      duplicateDirectoryIds,
+      dueRecordIds
+    });
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B0F17]/80 backdrop-blur-sm"
+      onClick={() => !isMerging && onClose()}
+    >
+      <div
+        className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] w-full max-w-lg shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-5 py-4 bg-[#0F1521] border-b border-[#1E293B] flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/30 flex items-center justify-center text-[#60A5FA]">
+              <GitMerge className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-[#F8FAFC]">
+                Merge {selectedGroups.length} Customers
+              </h3>
+              <p className="text-xs text-[#94A3B8]">
+                Choose which profile to keep and combine contacts cleanly
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={isMerging}
+            onClick={onClose}
+            className="text-[#94A3B8] hover:text-[#F8FAFC] p-1.5 rounded-lg hover:bg-[#1A2234] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+          <div>
+            <label className="block text-[11px] font-semibold text-[#94A3B8] uppercase tracking-wider mb-2">
+              Select Primary Customer to Keep
+            </label>
+            <div className="max-h-44 overflow-y-auto custom-scrollbar space-y-1.5 pr-1">
+              {selectedGroups.map((g) => {
+                const isPrimary = g.nameKey === primaryKey;
+                return (
+                  <label
+                    key={g.nameKey}
+                    className={`flex items-center justify-between gap-3 p-2.5 rounded-lg border cursor-pointer transition-colors ${
+                      isPrimary
+                        ? 'bg-[#3B82F6]/15 border-[#3B82F6]/50 text-[#F8FAFC]'
+                        : 'bg-[#0F1521] border-[#1E293B] hover:border-[#2A354D] text-[#CBD5E1]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <input
+                        type="radio"
+                        name="primaryCustomer"
+                        checked={isPrimary}
+                        onChange={() => handleSelectPrimary(g)}
+                        className="text-[#3B82F6] focus:ring-[#3B82F6] bg-[#1A2234] cursor-pointer"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold truncate">{g.name}</div>
+                        <div className="text-[11px] text-[#94A3B8] font-mono truncate">
+                          {g.phone || 'No phone'}
+                          {g.area ? ` • ${g.area}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                    {isPrimary && (
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#3B82F6]/20 text-[#60A5FA] border border-[#3B82F6]/30 shrink-0">
+                        Keep
+                      </span>
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-[#1E293B]">
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-semibold text-[#94A3B8] uppercase tracking-wider mb-1">
+                Final Customer Name *
+              </label>
+              <input
+                type="text"
+                required
+                value={targetName}
+                onChange={(e) => setTargetName(e.target.value)}
+                className="w-full bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] rounded-lg px-3 py-2 text-xs text-[#F8FAFC] outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[#94A3B8] uppercase tracking-wider mb-1">
+                Phone Number
+              </label>
+              <input
+                type="text"
+                value={targetPhone}
+                onChange={(e) => setTargetPhone(e.target.value)}
+                placeholder="07XXXXXXXX or 947XXXXXXXX"
+                className="w-full bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] rounded-lg px-3 py-2 text-xs text-[#F8FAFC] font-mono outline-none"
+              />
+              {targetPhone.trim() && (
+                <p className={`mt-1 text-[10px] font-mono ${mergePhoneCheck?.valid ? 'text-[#4ADE80]' : 'text-rose-400'}`}>
+                  {mergePhoneCheck?.valid ? `Text.lk: ${mergePhoneCheck.formatted}` : mergePhoneCheck?.error}
+                </p>
+              )}
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[#94A3B8] uppercase tracking-wider mb-1">
+                Area / Town
+              </label>
+              <input
+                type="text"
+                value={targetArea}
+                onChange={(e) => setTargetArea(e.target.value)}
+                placeholder="Melsiripura"
+                className="w-full bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] rounded-lg px-3 py-2 text-xs text-[#F8FAFC] outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#1E293B]">
+            <button
+              type="button"
+              disabled={isMerging}
+              onClick={onClose}
+              className="px-3.5 py-2 text-xs font-medium text-[#CBD5E1] bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] rounded-lg cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isMerging || !targetName.trim() || Boolean(mergePhoneCheck && !mergePhoneCheck.valid)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#3B82F6] hover:bg-[#2563EB] rounded-lg cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isMerging ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <GitMerge className="w-3.5 h-3.5" />}
+              <span>{isMerging ? 'Merging...' : 'Merge Customers'}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/** Modal to combine multiple duplicate/selected customers into a single primary profile. */
+export const MergeCustomersModal = ({
+  isOpen,
+  selectedGroups = [],
+  onClose,
+  onConfirmMerge,
+  isMerging
+}) => {
+  if (!isOpen || selectedGroups.length < 2) return null;
+  const modalKey = selectedGroups.map((g) => g.nameKey).join('|');
+  return (
+    <MergeCustomersModalContent
+      key={modalKey}
+      selectedGroups={selectedGroups}
+      onClose={onClose}
+      onConfirmMerge={onConfirmMerge}
+      isMerging={isMerging}
+    />
   );
 };

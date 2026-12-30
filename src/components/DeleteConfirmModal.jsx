@@ -1,5 +1,3 @@
-import React from 'react';
-
 export default function DeleteConfirmModal({ isOpen, onClose, onConfirm, title, message }) {
   if (!isOpen) return null;
 

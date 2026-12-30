@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { format, formatDistanceToNow } from 'date-fns';
 import { parseTimestamp, getSaleTodayValue } from '../utils/helpers';
 import {
@@ -29,12 +29,15 @@ import {
   Info,
   Gem,
   X,
-  ExternalLink
+  ExternalLink,
+  MoreVertical
 } from 'lucide-react';
 import CalculatorDropdown from '../components/common/CalculatorDropdown';
 import WhatsAppIcon from '../components/common/WhatsAppIcon';
+const SendSmsBillModal = lazy(() => import('../components/common/SendSmsBillModal'));
+import { buildDueReminderSms, validateTextLkPhone } from '../services/smsService';
 import { Button } from '../components/ui';
-import { pendingOrderService, settingsService } from '../services/supabaseService';
+import { pendingOrderService, settingsService, customerService } from '../services/supabaseService';
 import { readStoredAppearance, applyAppearanceTheme } from '../utils/appearanceTheme';
 import { notify } from '../utils/toast';
 import { APP_VERSION, VERSION_INFO } from '../config/version';
@@ -50,6 +53,7 @@ export default function AdminLayout({
   user,
   todaySalesSum = 0,
   todaySalesList = [],
+  customersList = [],
   totalPendingDues = 0,
   pendingOrders = [],
   setShowPendingOrdersModal,
@@ -73,15 +77,21 @@ export default function AdminLayout({
   const [quickJumpQuery, setQuickJumpQuery] = useState('');
   const [isAppsGridOpen, setIsAppsGridOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const [smsDueDebtor, setSmsDueDebtor] = useState(null);
+  const [smsTodaySale, setSmsTodaySale] = useState(null); // { sale, phone, options }
+  const [notifActionMenu, setNotifActionMenu] = useState(null); // { debtor, top, bottom, right, openUp }
   const [isRepairsOpen, setIsRepairsOpen] = useState(() => activeTab === 'repairs');
   const [repairSubView, setRepairSubView] = useState('list'); // 'list' | 'intake' | 'diagnostics'
   const [isReportsOpen, setIsReportsOpen] = useState(() => activeTab === 'history' || activeTab === 'reports');
+  const [isCustomersOpen, setIsCustomersOpen] = useState(() => activeTab === 'customers');
+  const [customerSubView, setCustomerSubView] = useState('dues'); // 'dues' | 'all'
 
   const dropdownRef = useRef(null);
   const calculatorRef = useRef(null);
   const todaySalesDropdownRef = useRef(null);
   const pendingSalesDropdownRef = useRef(null);
   const notificationsRef = useRef(null);
+  const notifActionMenuRef = useRef(null);
   const searchRef = useRef(null);
   const appsGridRef = useRef(null);
 
@@ -91,9 +101,25 @@ export default function AdminLayout({
   );
 
   const newInquiries = (inquiries || []).filter(i => i.status === 'new');
+  const [readPendingIds, setReadPendingIds] = useState(() => {
+    try {
+      const key = `desh_notif_read_pending_${format(new Date(), 'yyyy-MM-dd')}`;
+      const raw = localStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const visibleOverdueDebtors = duesUnreadCount > 0 ? overdueDebtors : [];
+  const visiblePendingNotifications = (pendingOrders || []).filter(
+    (order) => !readPendingIds.includes(String(order.id || order.note || ''))
+  );
   const unreadSmartCount = (smartAlerts || []).filter(a => !a.read).length;
   const totalNotificationsCount =
-    newInquiriesCount + (pendingOrders || []).length + unreadSmartCount + duesUnreadCount;
+    newInquiriesCount + visiblePendingNotifications.length + unreadSmartCount + duesUnreadCount;
+  const hasClearableNotifications =
+    totalNotificationsCount > 0 || (smartAlerts || []).length > 0;
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -111,6 +137,9 @@ export default function AdminLayout({
       }
       if (notificationsRef.current && !notificationsRef.current.contains(event.target)) {
         setIsNotificationsOpen(false);
+        setNotifActionMenu(null);
+      } else if (notifActionMenuRef.current && !notifActionMenuRef.current.contains(event.target)) {
+        setNotifActionMenu(null);
       }
       if (searchRef.current && !searchRef.current.contains(event.target)) {
         setIsSearchOpen(false);
@@ -143,8 +172,15 @@ export default function AdminLayout({
     const syncRepairView = (e) => {
       if (e?.detail?.view) setRepairSubView(e.detail.view);
     };
+    const syncCustomerView = (e) => {
+      if (e?.detail?.tab) setCustomerSubView(e.detail.tab);
+    };
     window.addEventListener('repairs-view-sync', syncRepairView);
-    return () => window.removeEventListener('repairs-view-sync', syncRepairView);
+    window.addEventListener('customers-view-sync', syncCustomerView);
+    return () => {
+      window.removeEventListener('repairs-view-sync', syncRepairView);
+      window.removeEventListener('customers-view-sync', syncCustomerView);
+    };
   }, []);
 
   const handleHardRefresh = async () => {
@@ -170,6 +206,9 @@ export default function AdminLayout({
     if (activeTab === 'repairs' && !isRepairsOpen) {
       setIsRepairsOpen(true);
     }
+    if (activeTab === 'customers' && !isCustomersOpen) {
+      setIsCustomersOpen(true);
+    }
   }
 
   const navigateToRepairView = (view) => {
@@ -178,6 +217,21 @@ export default function AdminLayout({
     setIsRepairsOpen(true);
     setTimeout(() => {
       window.dispatchEvent(new CustomEvent('repairs-navigate', { detail: { view } }));
+    }, 30);
+    if (window.innerWidth < 640) setIsSidebarOpen(false);
+  };
+
+  const navigateToCustomerView = (tab) => {
+    try {
+      sessionStorage.setItem('desh_pending_customer_tab', tab);
+    } catch {
+      // Ignore storage errors
+    }
+    setCustomerSubView(tab);
+    setActiveTab('customers');
+    setIsCustomersOpen(true);
+    setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('customers-navigate', { detail: { tab } }));
     }, 30);
     if (window.innerWidth < 640) setIsSidebarOpen(false);
   };
@@ -231,7 +285,34 @@ export default function AdminLayout({
 
   const optionalNavItems = [
     ...(isAdmin ? [{ id: 'items', label: 'Products', icon: Package }] : []),
-    { id: 'customers', label: 'Customers', icon: Users },
+    {
+      id: 'customers',
+      label: 'Customers',
+      shortLabel: 'Customers',
+      icon: Users,
+      hasSubNav: true,
+      isOpen: isCustomersOpen,
+      onToggle: () => {
+        setIsCustomersOpen((prev) => !prev);
+        if (activeTab !== 'customers') {
+          navigateToCustomerView(customerSubView || 'dues');
+        }
+      },
+      subItems: [
+        {
+          id: 'customers:dues',
+          label: 'Dues',
+          isActive: activeTab === 'customers' && customerSubView === 'dues',
+          onClick: () => navigateToCustomerView('dues')
+        },
+        {
+          id: 'customers:all',
+          label: 'Customer Directory',
+          isActive: activeTab === 'customers' && customerSubView === 'all',
+          onClick: () => navigateToCustomerView('all')
+        }
+      ]
+    },
     { id: 'expenses', label: 'Expenses', icon: Wallet },
     { id: 'inquiries', label: 'Messages', icon: MessageSquare }
   ];
@@ -254,7 +335,10 @@ export default function AdminLayout({
       case 'items':
         return { section: 'Inventory', page: 'Products & Services' };
       case 'customers':
-        return { section: 'CRM & Accounts', page: 'Customers' };
+        return {
+          section: 'Customers',
+          page: customerSubView === 'all' ? 'Customer Directory' : 'Dues'
+        };
       case 'expenses':
         return { section: 'Accounting', page: 'Expenses' };
       case 'inquiries':
@@ -277,11 +361,144 @@ export default function AdminLayout({
     { label: 'Sales Report & History', category: 'Reports', action: () => handleSelectNav('history') },
     { label: 'Customer Analytics', category: 'Reports', action: () => handleSelectNav('reports') },
     ...(isAdmin ? [{ label: 'Products & Catalog', category: 'Optional', action: () => handleSelectNav('items') }] : []),
-    { label: 'Customer Directory & Arrears', category: 'Optional', action: () => handleSelectNav('customers') },
+    { label: 'Customer Dues & Balances', category: 'Customers', action: () => navigateToCustomerView('dues') },
+    { label: 'Customer Directory', category: 'Customers', action: () => navigateToCustomerView('all') },
     { label: 'Shop Expenses', category: 'Optional', action: () => handleSelectNav('expenses') },
     { label: 'Messages & Inquiries', category: 'Optional', action: () => handleSelectNav('inquiries') },
     { label: 'System Settings', category: 'Optional', action: () => handleSelectNav('settings') }
   ].filter(r => !quickJumpQuery.trim() || r.label.toLowerCase().includes(quickJumpQuery.toLowerCase()));
+
+  const renderSidebarNavItem = (item) => {
+    const Icon = item.icon;
+    const isItemActive =
+      item.id === 'reports'
+        ? activeTab === 'history' || activeTab === 'reports'
+        : activeTab === item.id;
+
+    return (
+      <div key={item.id} className="relative group">
+        <button
+          type="button"
+          onClick={() => {
+            if (item.hasSubNav) {
+              item.onToggle();
+            } else {
+              handleSelectNav(item.id);
+            }
+          }}
+          className={`relative w-full flex items-center rounded-lg transition-colors duration-150 cursor-pointer ${
+            isSidebarOpen
+              ? 'justify-between px-3 py-2 text-xs'
+              : 'flex-col justify-center py-2 px-1 text-center'
+          } ${
+            isItemActive
+              ? isSidebarOpen
+                ? 'bg-[#3B82F6]/20 text-white font-semibold'
+                : 'bg-[#3B82F6]/20 ring-1 ring-[#3B82F6]/40 text-white font-semibold'
+              : 'text-[#94A3B8] hover:text-white hover:bg-white/5 font-medium'
+          }`}
+        >
+          {isItemActive && isSidebarOpen && (
+            <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#3B82F6]" />
+          )}
+
+          <div className={`flex items-center ${isSidebarOpen ? 'gap-3' : 'flex-col gap-1 w-full'}`}>
+            <div className="relative">
+              <Icon className={`w-4 h-4 shrink-0 ${isItemActive ? 'text-[#60A5FA]' : 'text-[#94A3B8] group-hover:text-white'}`} />
+              {!isSidebarOpen && item.id === 'inquiries' && newInquiriesCount > 0 && (
+                <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-rose-500" />
+              )}
+            </div>
+            {isSidebarOpen ? (
+              <span className="truncate">{item.label}</span>
+            ) : (
+              <span className="text-[9.5px] font-medium leading-tight truncate w-full px-0.5">
+                {item.shortLabel || item.label.split('/')[0]}
+              </span>
+            )}
+          </div>
+
+          {isSidebarOpen && item.id === 'inquiries' && newInquiriesCount > 0 && (
+            <span className="ml-auto px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30">
+              {newInquiriesCount}
+            </span>
+          )}
+
+          {isSidebarOpen && item.hasSubNav && (
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                item.isOpen ? 'rotate-180 text-white' : 'text-[#64748B] group-hover:text-[#94A3B8]'
+              }`}
+            />
+          )}
+        </button>
+
+        {!isSidebarOpen && (
+          item.hasSubNav ? (
+            <div className="absolute left-full top-0 pl-2 hidden group-hover:block z-50">
+              <div className="flex flex-col gap-1 bg-[#141B2A] text-[#F8FAFC] text-xs font-semibold p-2 rounded-xl border border-[#2A354D] shadow-2xl whitespace-nowrap w-max min-w-[165px]">
+                <div className="text-[10px] uppercase tracking-wider text-[#64748B] px-2 py-1 border-b border-[#1F2A3F]">
+                  {item.label}
+                </div>
+                {item.subItems.map((sub) => (
+                  <button
+                    type="button"
+                    key={sub.id}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      sub.onClick();
+                    }}
+                    className={`w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#1A2234] transition-colors cursor-pointer ${
+                      sub.isActive ? 'text-[#60A5FA] bg-[#3B82F6]/15' : 'text-[#CBD5E1]'
+                    }`}
+                  >
+                    {sub.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="absolute left-full top-1/2 -translate-y-1/2 pl-2.5 hidden group-hover:block z-50 pointer-events-none">
+              <div className="flex items-center bg-[#141B2A] text-[#F8FAFC] text-xs font-semibold px-3 py-1.5 rounded-lg border border-[#2A354D] shadow-xl whitespace-nowrap w-max">
+                <span>{item.label}</span>
+              </div>
+            </div>
+          )
+        )}
+
+        {item.hasSubNav && isSidebarOpen && (
+          <div
+            className={`grid transition-all duration-200 ease-out ${
+              item.isOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'
+            }`}
+          >
+            <div className="overflow-hidden">
+              <div className="pl-7 pr-1 py-0.5 space-y-0.5 border-l border-white/10 ml-5">
+                {item.subItems.map((sub) => (
+                  <button
+                    type="button"
+                    key={sub.id}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      sub.onClick();
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs transition-colors duration-150 cursor-pointer ${
+                      sub.isActive
+                        ? 'text-white font-semibold bg-[#3B82F6]/15'
+                        : 'text-[#94A3B8] hover:text-white hover:bg-white/5 font-normal'
+                    }`}
+                  >
+                    <span className="truncate">{sub.label}</span>
+                    {sub.isActive && <span className="w-1.5 h-1.5 rounded-full bg-[#3B82F6] shrink-0" />}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div
@@ -371,123 +588,7 @@ export default function AdminLayout({
                 </div>
               )}
               <div className="space-y-1">
-                {mainNavItems.map((item) => {
-                  const Icon = item.icon;
-                  const isItemActive =
-                    item.id === 'reports'
-                      ? activeTab === 'history' || activeTab === 'reports'
-                      : activeTab === item.id;
-
-                  return (
-                    <div key={item.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (item.hasSubNav) {
-                            item.onToggle();
-                          } else {
-                            handleSelectNav(item.id);
-                          }
-                        }}
-                        className={`group relative w-full flex items-center rounded-lg transition-colors duration-150 cursor-pointer ${
-                          isSidebarOpen
-                            ? 'justify-between px-3 py-2 text-xs'
-                            : 'flex-col justify-center py-2 px-1 text-center'
-                        } ${
-                          isItemActive
-                            ? isSidebarOpen
-                              ? 'bg-[#3B82F6]/20 text-white font-semibold'
-                              : 'bg-[#3B82F6]/20 ring-1 ring-[#3B82F6]/40 text-white font-semibold'
-                            : 'text-[#94A3B8] hover:text-white hover:bg-white/5 font-medium'
-                        }`}
-                      >
-                        {isItemActive && isSidebarOpen && (
-                          <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#3B82F6]" />
-                        )}
-
-                        <div className={`flex items-center ${isSidebarOpen ? 'gap-3' : 'flex-col gap-1 w-full'}`}>
-                          <Icon className={`w-4 h-4 shrink-0 ${isItemActive ? 'text-[#60A5FA]' : 'text-[#94A3B8] group-hover:text-white'}`} />
-                          {isSidebarOpen ? (
-                            <span className="truncate">{item.label}</span>
-                          ) : (
-                            <span className="text-[9.5px] font-medium leading-tight truncate w-full px-0.5">
-                              {item.shortLabel || item.label.split('/')[0]}
-                            </span>
-                          )}
-                        </div>
-
-                        {isSidebarOpen && item.hasSubNav && (
-                          <ChevronDown
-                            className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                              item.isOpen ? 'rotate-180 text-white' : 'text-[#64748B] group-hover:text-[#94A3B8]'
-                            }`}
-                          />
-                        )}
-
-                        {/* Collapsed Popover */}
-                        {!isSidebarOpen && (
-                          item.hasSubNav ? (
-                            <div className="absolute left-full ml-3 top-0 hidden group-hover:flex flex-col gap-1 bg-[#141B2A] text-[#F8FAFC] text-xs font-semibold p-2 rounded-xl border border-[#2A354D] shadow-2xl whitespace-nowrap w-max min-w-[155px] z-50">
-                              <div className="text-[10px] uppercase tracking-wider text-[#64748B] px-2 py-1 border-b border-[#1F2A3F]">
-                                {item.label}
-                              </div>
-                              {item.subItems.map((sub) => (
-                                <div
-                                  key={sub.id}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    sub.onClick();
-                                  }}
-                                  className={`px-2.5 py-1.5 rounded-lg hover:bg-[#1A2234] transition-colors cursor-pointer ${
-                                    sub.isActive ? 'text-[#60A5FA] bg-[#3B82F6]/15' : 'text-[#CBD5E1]'
-                                  }`}
-                                >
-                                  {sub.label}
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <div className="absolute left-full ml-3 top-1/2 -translate-y-1/2 hidden group-hover:flex items-center bg-[#141B2A] text-[#F8FAFC] text-xs font-semibold px-3 py-1.5 rounded-lg border border-[#2A354D] shadow-xl whitespace-nowrap w-max z-50 pointer-events-none">
-                              <span>{item.label}</span>
-                            </div>
-                          )
-                        )}
-                      </button>
-
-                      {/* Smooth Accordion Sub-Menu */}
-                      {item.hasSubNav && isSidebarOpen && (
-                        <div
-                          className={`grid transition-all duration-200 ease-out ${
-                            item.isOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'
-                          }`}
-                        >
-                          <div className="overflow-hidden">
-                            <div className="pl-7 pr-1 py-0.5 space-y-0.5 border-l border-white/10 ml-5">
-                              {item.subItems.map((sub) => (
-                                <button
-                                  type="button"
-                                  key={sub.id}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    sub.onClick();
-                                  }}
-                                  className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs transition-colors duration-150 cursor-pointer ${
-                                    sub.isActive
-                                      ? 'text-white font-semibold bg-[#3B82F6]/15'
-                                      : 'text-[#94A3B8] hover:text-white hover:bg-white/5 font-normal'
-                                  }`}
-                                >
-                                  <span className="truncate">{sub.label}</span>
-                                  {sub.isActive && <span className="w-1.5 h-1.5 rounded-full bg-[#3B82F6] shrink-0" />}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                {mainNavItems.map(renderSidebarNavItem)}
               </div>
             </div>
 
@@ -499,61 +600,7 @@ export default function AdminLayout({
                 </div>
               )}
               <div className="space-y-1">
-                {optionalNavItems.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = activeTab === item.id;
-
-                  return (
-                    <button
-                      type="button"
-                      key={item.id}
-                      onClick={() => handleSelectNav(item.id)}
-                      className={`group relative w-full flex items-center rounded-lg transition-colors duration-150 cursor-pointer ${
-                        isSidebarOpen
-                          ? 'justify-between px-3 py-2 text-xs'
-                          : 'flex-col justify-center py-2 px-1 text-center'
-                      } ${
-                        isActive
-                          ? isSidebarOpen
-                            ? 'bg-[#3B82F6]/20 text-white font-semibold'
-                            : 'bg-[#3B82F6]/20 ring-1 ring-[#3B82F6]/40 text-white font-semibold'
-                          : 'text-[#94A3B8] hover:text-white hover:bg-white/5 font-medium'
-                      }`}
-                    >
-                      {isActive && isSidebarOpen && (
-                        <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#3B82F6]" />
-                      )}
-
-                      <div className={`flex items-center ${isSidebarOpen ? 'gap-3' : 'flex-col gap-1 w-full'}`}>
-                        <div className="relative">
-                          <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#60A5FA]' : 'text-[#94A3B8] group-hover:text-white'}`} />
-                          {!isSidebarOpen && item.id === 'inquiries' && newInquiriesCount > 0 && (
-                            <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-rose-500" />
-                          )}
-                        </div>
-                        {isSidebarOpen ? (
-                          <span className="truncate">{item.label}</span>
-                        ) : (
-                          <span className="text-[9.5px] font-medium leading-tight truncate w-full px-0.5">
-                            {item.label}
-                          </span>
-                        )}
-                      </div>
-
-                      {isSidebarOpen && item.id === 'inquiries' && newInquiriesCount > 0 && (
-                        <span className="ml-auto px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30">
-                          {newInquiriesCount}
-                        </span>
-                      )}
-
-                      {!isSidebarOpen && (
-                        <div className="absolute left-full ml-3 top-1/2 -translate-y-1/2 hidden group-hover:flex items-center bg-[#141B2A] text-[#F8FAFC] text-xs font-semibold px-3 py-1.5 rounded-lg border border-[#2A354D] shadow-xl whitespace-nowrap w-max z-50 pointer-events-none">
-                          <span>{item.label}</span>
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
+                {optionalNavItems.map(renderSidebarNavItem)}
               </div>
             </div>
 
@@ -617,7 +664,7 @@ export default function AdminLayout({
         <div className="flex-1 flex flex-col bg-[#0B0F17] sm:rounded-tl-3xl sm:rounded-tr-xl sm:rounded-b-xl border-t border-l border-[#1E293B]/60 overflow-hidden min-w-0">
 
           {/* Inner Top Navigation Bar */}
-          <header className="h-16 px-4 sm:px-6 bg-[#0B0F17] border-b border-[#1E293B] shrink-0 flex items-center justify-between gap-3 sticky top-0 z-40">
+          <header className="h-16 px-4 sm:px-6 bg-[#0B0F17] border-b border-[#1E293B] shrink-0 flex items-center justify-between gap-3 sticky top-0 z-50">
 
             {/* Left: Mobile Trigger, Breadcrumbs & Compact Live Status Pills */}
             <div className="flex items-center gap-3 min-w-0">
@@ -687,6 +734,21 @@ export default function AdminLayout({
                           const timeStr = sale.timestamp
                             ? format(parseTimestamp(sale.timestamp), 'hh:mm a')
                             : '--:--';
+                          const matchedCustPhone =
+                            sale.customerPhone ||
+                            customersList.find(
+                              (c) =>
+                                (sale.customerId && c.id === sale.customerId) ||
+                                (c.name &&
+                                  sale.customerName &&
+                                  c.name.trim().toLowerCase() === sale.customerName.trim().toLowerCase())
+                            )?.phone ||
+                            '';
+                          const isUtility =
+                            Boolean(sale.isUtility) ||
+                            Boolean(sale.description && sale.description.toLowerCase().includes('utility bill')) ||
+                            Boolean(sale.cartItems && sale.cartItems.some((i) => i.isUtility));
+
                           return (
                             <div
                               key={sale.id || idx}
@@ -694,10 +756,10 @@ export default function AdminLayout({
                                 setIsTodaySalesOpen(false);
                                 handleSelectNav('history');
                               }}
-                              className="p-2.5 hover:bg-[#1A2234] rounded-lg transition-colors cursor-pointer flex items-center justify-between group"
+                              className="p-2.5 hover:bg-[#1A2234] rounded-lg transition-colors cursor-pointer flex items-center justify-between gap-2 group"
                             >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <span className="w-6 h-6 rounded-md bg-[#1A2234] text-[#94A3B8] text-[10px] font-semibold flex items-center justify-center border border-[#2A354D]">
+                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                <span className="w-6 h-6 rounded-md bg-[#1A2234] text-[#94A3B8] text-[10px] font-semibold flex items-center justify-center border border-[#2A354D] shrink-0">
                                   #{todaySalesList.length - idx}
                                 </span>
                                 <div className="min-w-0">
@@ -707,15 +769,34 @@ export default function AdminLayout({
                                   <p className="text-[10px] text-[#64748B]">{timeStr}</p>
                                 </div>
                               </div>
-                              <div className="text-right shrink-0 pl-2">
-                                <p className="text-xs font-semibold font-mono tabular-nums text-[#F8FAFC]">
-                                  Rs. {getSaleTodayValue(sale).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                </p>
-                                {sale.isRepair && (
-                                  <p className="text-[10px] text-[#64748B] font-mono tabular-nums">
-                                    Net Profit &bull; Bill Rs. {Number(sale.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              <div className="flex items-center gap-2 shrink-0">
+                                <div className="text-right">
+                                  <p className="text-xs font-semibold font-mono tabular-nums text-[#F8FAFC]">
+                                    Rs. {getSaleTodayValue(sale).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                   </p>
-                                )}
+                                  {sale.isRepair && (
+                                    <p className="text-[10px] text-[#64748B] font-mono tabular-nums">
+                                      Net Profit &bull; Bill Rs. {Number(sale.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </p>
+                                  )}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setIsTodaySalesOpen(false);
+                                    setSmsTodaySale({
+                                      sale,
+                                      phone: matchedCustPhone,
+                                      options: { isUtility, isRepair: Boolean(sale.isRepair) }
+                                    });
+                                  }}
+                                  title="Send Paid Bill via SMS"
+                                  aria-label="Send Paid Bill via SMS"
+                                  className="p-1.5 rounded-md bg-[#3B82F6]/15 hover:bg-[#3B82F6]/25 border border-[#3B82F6]/35 text-[#60A5FA] transition-colors cursor-pointer shrink-0 flex items-center justify-center"
+                                >
+                                  <MessageSquare className="w-3.5 h-3.5" />
+                                </button>
                               </div>
                             </div>
                           );
@@ -768,40 +849,85 @@ export default function AdminLayout({
                         </span>
                       </div>
                       <div className="max-h-72 overflow-y-auto custom-scrollbar divide-y divide-[#1F2A3F] p-1">
-                        {pendingOrders.map((order, idx) => (
-                          <div key={order.id || idx} className="p-2.5 hover:bg-[#1A2234] rounded-lg flex items-center justify-between gap-2">
-                            <div
-                              className="min-w-0 flex-1 cursor-pointer"
-                              onClick={() => {
-                                setIsPendingSalesOpen(false);
-                                window.dispatchEvent(new CustomEvent('pos-resume-pending-sale', { detail: order }));
-                                handleSelectNav('pos');
-                              }}
-                            >
-                              <p className="text-xs font-semibold text-[#F8FAFC] truncate">{order.note || 'Held Sale'}</p>
-                              <p className="text-[10px] text-[#64748B]">{(order.items || []).length} items</p>
+                        {pendingOrders.map((order, idx) => {
+                          const pendingCustName = (order.customerName || order.note || 'Valued Customer').trim();
+                          const matchedPhone =
+                            order.phone ||
+                            customersList.find(
+                              (c) =>
+                                (order.customerId && c.id === order.customerId) ||
+                                (c.name && c.name.trim().toLowerCase() === pendingCustName.toLowerCase())
+                            )?.phone ||
+                            '';
+                          const totalAmt = Number(order.totalAmount || order.total_amount || 0);
+
+                          return (
+                            <div key={order.id || idx} className="p-2.5 hover:bg-[#1A2234] rounded-lg flex items-center justify-between gap-2">
+                              <div
+                                className="min-w-0 flex-1 cursor-pointer"
+                                onClick={() => {
+                                  setIsPendingSalesOpen(false);
+                                  window.dispatchEvent(new CustomEvent('pos-resume-pending-sale', { detail: order }));
+                                  handleSelectNav('pos');
+                                }}
+                              >
+                                <p className="text-xs font-semibold text-[#F8FAFC] truncate">{order.note || 'Held Sale'}</p>
+                                <p className="text-[10px] text-[#64748B]">{(order.items || []).length} items</p>
+                              </div>
+                              <span className="text-xs font-mono font-semibold text-amber-300 tabular-nums shrink-0">
+                                Rs. {totalAmt.toLocaleString()}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setIsPendingSalesOpen(false);
+                                  setSmsTodaySale({
+                                    sale: {
+                                      id: order.id,
+                                      timestamp: order.timestamp || order.createdAt || new Date(),
+                                      customerId: order.customerId || null,
+                                      customerName: pendingCustName,
+                                      customerPhone: matchedPhone,
+                                      cartItems: order.items || order.cartItems || [],
+                                      discount: Number(order.discount || 0),
+                                      amount: totalAmt,
+                                      grandTotal: totalAmt,
+                                      advancePaid: 0,
+                                      balanceDue: totalAmt,
+                                      paymentStatus: 'PAYMENT PENDING',
+                                      paymentMethod: 'Pending Sale',
+                                      isCredit: true
+                                    },
+                                    phone: matchedPhone,
+                                    options: {}
+                                  });
+                                }}
+                                title="Send Pending Bill via SMS"
+                                aria-label="Send Pending Bill via SMS"
+                                className="p-1.5 rounded-md bg-[#3B82F6]/15 hover:bg-[#3B82F6]/25 border border-[#3B82F6]/35 text-[#60A5FA] transition-colors cursor-pointer shrink-0 flex items-center justify-center"
+                              >
+                                <MessageSquare className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async (e) => {
+                                  e.stopPropagation();
+                                  try {
+                                    await pendingOrderService.deletePendingOrder(order.id);
+                                    notify.success('Pending sale deleted');
+                                  } catch {
+                                    notify.error('Failed to delete pending sale');
+                                  }
+                                }}
+                                className="p-1 rounded text-[#64748B] hover:text-rose-400 cursor-pointer shrink-0"
+                                title="Delete pending sale"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
                             </div>
-                            <span className="text-xs font-mono font-semibold text-amber-300 tabular-nums">
-                              Rs. {Number(order.totalAmount || order.total_amount || 0).toLocaleString()}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={async (e) => {
-                                e.stopPropagation();
-                                try {
-                                  await pendingOrderService.deletePendingOrder(order.id);
-                                  notify.success('Pending sale deleted');
-                                } catch {
-                                  notify.error('Failed to delete pending sale');
-                                }
-                              }}
-                              className="p-1 rounded text-[#64748B] hover:text-rose-400 cursor-pointer"
-                              title="Delete pending sale"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -956,14 +1082,32 @@ export default function AdminLayout({
 
                         <button
                           type="button"
-                          disabled={totalNotificationsCount === 0}
+                          disabled={!hasClearableNotifications}
                           onClick={() => {
-                            if (onMarkAllInquiriesRead && newInquiries.length > 0) onMarkAllInquiriesRead();
+                            if (onMarkAllInquiriesRead && newInquiries.length > 0) {
+                              onMarkAllInquiriesRead({ silent: true });
+                            }
                             if (onMarkAllSmartAlertsRead) onMarkAllSmartAlertsRead();
-                            notify.success('All notifications marked as read');
+                            const allPendingIds = Array.from(
+                              new Set([
+                                ...readPendingIds,
+                                ...(pendingOrders || []).map((o) => String(o.id || o.note || '')).filter(Boolean)
+                              ])
+                            );
+                            setReadPendingIds(allPendingIds);
+                            try {
+                              localStorage.setItem(
+                                `desh_notif_read_pending_${format(new Date(), 'yyyy-MM-dd')}`,
+                                JSON.stringify(allPendingIds)
+                              );
+                            } catch {
+                              // Ignore storage errors
+                            }
+                            setNotifActionMenu(null);
+                            notify.success('All notifications marked as read & cleared');
                           }}
                           className={`text-[10px] font-semibold px-2.5 py-1 rounded-lg border transition-colors flex items-center gap-1 ${
-                            totalNotificationsCount > 0
+                            hasClearableNotifications
                               ? 'bg-[#22C55E]/15 hover:bg-[#22C55E]/25 border-[#22C55E]/30 text-[#4ADE80] cursor-pointer'
                               : 'bg-[#141B2A] border-[#1F2A3F] text-[#64748B] opacity-60 cursor-not-allowed'
                           }`}
@@ -977,9 +1121,9 @@ export default function AdminLayout({
                       <div className="flex items-center gap-1 bg-[#141B2A] p-0.5 rounded-lg border border-[#1F2A3F]">
                         {[
                           { key: 'all', label: 'All' },
-                          { key: 'dues', label: `Dues (${overdueDebtors.length})` },
+                          { key: 'dues', label: `Dues (${visibleOverdueDebtors.length})` },
                           { key: 'alerts', label: `Daily (${smartAlerts.length})` },
-                          { key: 'inbox', label: `Inbox (${newInquiries.length + pendingOrders.length})` }
+                          { key: 'inbox', label: `Inbox (${newInquiries.length + visiblePendingNotifications.length})` }
                         ].map((tab) => (
                           <button
                             key={tab.key}
@@ -999,13 +1143,13 @@ export default function AdminLayout({
 
                     <div className="max-h-[380px] overflow-y-auto custom-scrollbar divide-y divide-[#1F2A3F]">
                       {/* 1. OVERDUE CUSTOMER DUES + WHATSAPP REMINDER BUTTONS */}
-                      {(notifFilterTab === 'all' || notifFilterTab === 'dues') && overdueDebtors.length > 0 && (
+                      {(notifFilterTab === 'all' || notifFilterTab === 'dues') && visibleOverdueDebtors.length > 0 && (
                         <div>
                           <div className="px-4 py-1.5 bg-[#0F1521]/70 text-[10px] font-semibold uppercase tracking-wider text-rose-400 flex items-center justify-between">
                             <span>Overdue Customer Dues</span>
-                            <span>{overdueDebtors.length}</span>
+                            <span>{visibleOverdueDebtors.length}</span>
                           </div>
-                          {overdueDebtors.map((debtor) => (
+                          {visibleOverdueDebtors.map((debtor) => (
                             <div
                               key={debtor.id}
                               className="p-3 px-4 hover:bg-[#1A2234]/70 transition-colors flex items-center justify-between gap-3"
@@ -1033,13 +1177,25 @@ export default function AdminLayout({
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  if (onSendDueWhatsApp) onSendDueWhatsApp(debtor);
+                                  if (notifActionMenu?.debtor?.id === debtor.id) {
+                                    setNotifActionMenu(null);
+                                    return;
+                                  }
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  const openUp = rect.bottom + 145 > window.innerHeight;
+                                  setNotifActionMenu({
+                                    debtor,
+                                    openUp,
+                                    top: rect.bottom + 6,
+                                    bottom: window.innerHeight - rect.top + 6,
+                                    right: Math.max(8, window.innerWidth - rect.right)
+                                  });
                                 }}
-                                title={debtor.phone ? `Send WhatsApp reminder to ${debtor.name}` : 'Open customer to add phone'}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#22C55E]/15 hover:bg-[#22C55E]/25 border border-[#22C55E]/35 text-[#4ADE80] text-[11px] font-semibold transition-colors cursor-pointer shrink-0"
+                                title="Actions"
+                                aria-label={`Actions for ${debtor.name}`}
+                                className="p-1.5 rounded-lg bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] text-[#94A3B8] hover:text-[#F8FAFC] transition-colors cursor-pointer shrink-0"
                               >
-                                <WhatsAppIcon className="w-3.5 h-3.5 shrink-0" />
-                                <span>Remind</span>
+                                <MoreVertical className="w-4 h-4" />
                               </button>
                             </div>
                           ))}
@@ -1132,13 +1288,13 @@ export default function AdminLayout({
                       )}
 
                       {/* 4. PENDING SALES */}
-                      {(notifFilterTab === 'all' || notifFilterTab === 'inbox') && pendingOrders.length > 0 && (
+                      {(notifFilterTab === 'all' || notifFilterTab === 'inbox') && visiblePendingNotifications.length > 0 && (
                         <div>
                           <div className="px-4 py-1.5 bg-[#0F1521]/70 text-[10px] font-semibold uppercase tracking-wider text-amber-400 flex items-center justify-between">
                             <span>Pending Sales</span>
-                            <span>{pendingOrders.length}</span>
+                            <span>{visiblePendingNotifications.length}</span>
                           </div>
-                          {pendingOrders.slice(0, 5).map((order, idx) => (
+                          {visiblePendingNotifications.slice(0, 5).map((order, idx) => (
                             <div
                               key={order.id || idx}
                               onClick={() => {
@@ -1161,12 +1317,12 @@ export default function AdminLayout({
 
                       {((notifFilterTab === 'all' &&
                         newInquiries.length === 0 &&
-                        pendingOrders.length === 0 &&
+                        visiblePendingNotifications.length === 0 &&
                         smartAlerts.length === 0 &&
-                        overdueDebtors.length === 0) ||
-                        (notifFilterTab === 'dues' && overdueDebtors.length === 0) ||
+                        visibleOverdueDebtors.length === 0) ||
+                        (notifFilterTab === 'dues' && visibleOverdueDebtors.length === 0) ||
                         (notifFilterTab === 'alerts' && smartAlerts.length === 0) ||
-                        (notifFilterTab === 'inbox' && newInquiries.length === 0 && pendingOrders.length === 0)) && (
+                        (notifFilterTab === 'inbox' && newInquiries.length === 0 && visiblePendingNotifications.length === 0)) && (
                         <div className="py-8 px-4 text-center">
                           <div className="w-10 h-10 rounded-full bg-[#22C55E]/10 text-[#4ADE80] border border-[#22C55E]/20 flex items-center justify-center mx-auto mb-2">
                             <CheckCircle2 className="w-5 h-5" />
@@ -1193,6 +1349,7 @@ export default function AdminLayout({
                         onClick={() => {
                           handleSelectNav('inquiries');
                           setIsNotificationsOpen(false);
+                          setNotifActionMenu(null);
                         }}
                         className="text-[11px] font-semibold text-[#60A5FA] hover:text-[#93C5FD] transition-colors cursor-pointer inline-flex items-center gap-1"
                       >
@@ -1201,6 +1358,84 @@ export default function AdminLayout({
                       </button>
                     </div>
                   </div>
+                )}
+
+                {isNotificationsOpen && notifActionMenu && (
+                  <div
+                    ref={notifActionMenuRef}
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      position: 'fixed',
+                      ...(notifActionMenu.openUp
+                        ? { bottom: `${notifActionMenu.bottom}px` }
+                        : { top: `${notifActionMenu.top}px` }),
+                      right: `${notifActionMenu.right}px`
+                    }}
+                    className="z-[90] w-48 bg-[#141B2A] border border-[#2A354D] rounded-xl shadow-2xl py-1.5 text-xs text-[#F8FAFC] animate-in fade-in duration-100"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = notifActionMenu.debtor;
+                        setNotifActionMenu(null);
+                        if (onSendDueWhatsApp) onSendDueWhatsApp(target);
+                      }}
+                      className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors"
+                    >
+                      <WhatsAppIcon className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
+                      <span className="font-medium">WhatsApp Reminder</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = notifActionMenu.debtor;
+                        setNotifActionMenu(null);
+                        setIsNotificationsOpen(false);
+                        setSmsDueDebtor(target);
+                      }}
+                      className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5 text-[#60A5FA] shrink-0" />
+                      <span className="font-medium">SMS Reminder</span>
+                    </button>
+
+                    <div className="my-1 border-t border-[#1E293B]" />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotifActionMenu(null);
+                        setIsNotificationsOpen(false);
+                        navigateToCustomerView('dues');
+                      }}
+                      className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors text-[#CBD5E1]"
+                    >
+                      <Users className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
+                      <span className="font-medium">View in Dues</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Circular Calculator Icon Button */}
+              <div className="relative" ref={calculatorRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsCalculatorOpen((prev) => !prev)}
+                  title="Quick Calculator"
+                  aria-label="Quick Calculator"
+                  className={`w-9 h-9 rounded-full border flex items-center justify-center transition-colors duration-150 cursor-pointer ${
+                    isCalculatorOpen
+                      ? 'bg-[#3B82F6]/15 border-[#3B82F6] text-[#60A5FA]'
+                      : 'bg-[#0F1521] border-[#1E293B] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1A2234]'
+                  }`}
+                >
+                  <Calculator className="w-4 h-4" />
+                </button>
+
+                {isCalculatorOpen && (
+                  <CalculatorDropdown onClose={() => setIsCalculatorOpen(false)} />
                 )}
               </div>
 
@@ -1299,12 +1534,6 @@ export default function AdminLayout({
                         <span>Public Site</span>
                       </a>
                     </div>
-                  </div>
-                )}
-
-                {isCalculatorOpen && (
-                  <div ref={calculatorRef} className="relative">
-                    <CalculatorDropdown onClose={() => setIsCalculatorOpen(false)} />
                   </div>
                 )}
               </div>
@@ -1424,6 +1653,66 @@ export default function AdminLayout({
           </div>
         </div>
       )}
+
+      <Suspense fallback={null}>
+        {smsDueDebtor && (
+          <SendSmsBillModal
+            isOpen={!!smsDueDebtor}
+            onClose={() => setSmsDueDebtor(null)}
+            initialPhone={smsDueDebtor.phone || ''}
+            presetMessage={buildDueReminderSms(smsDueDebtor.name, smsDueDebtor.amount, smsDueDebtor.daysOverdue)}
+            modalTitle="Send SMS Payment Reminder"
+            modalSubtitle={`${smsDueDebtor.name} • Due: Rs. ${Number(smsDueDebtor.amount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
+            messageLabel="Overdue Reminder SMS"
+            submitLabel={!smsDueDebtor.phone ? 'Save & Send SMS' : 'Send SMS Reminder'}
+            onSent={async (res, usedPhone) => {
+              const normalizedPhone = res?.recipient || validateTextLkPhone(usedPhone).formatted || usedPhone;
+              if (normalizedPhone && !smsDueDebtor.phone && smsDueDebtor.name) {
+                try {
+                  const matchedCustomer = (customersList || []).find(
+                    (c) => String(c.name || '').trim().toLowerCase() === String(smsDueDebtor.name).trim().toLowerCase()
+                  );
+                  const updated = matchedCustomer?.id
+                    ? await customerService.updateCustomer(matchedCustomer.id, { phone: normalizedPhone })
+                    : null;
+                  if (!updated) {
+                    await customerService.findOrCreateCustomerByName(smsDueDebtor.name, normalizedPhone);
+                  }
+                  notify.success('Customer phone saved!');
+                } catch (err) {
+                  notify.error(err?.message || 'Could not save phone number to customer account.');
+                }
+              }
+            }}
+          />
+        )}
+        {smsTodaySale && (
+          <SendSmsBillModal
+            isOpen={!!smsTodaySale}
+            onClose={() => setSmsTodaySale(null)}
+            invoiceData={smsTodaySale.sale}
+            options={smsTodaySale.options}
+            initialPhone={smsTodaySale.phone || ''}
+            submitLabel={!smsTodaySale.phone ? 'Save & Send SMS' : 'Send SMS'}
+            onSent={async (res, usedPhone) => {
+              const sale = smsTodaySale.sale;
+              const normalizedPhone = res?.recipient || validateTextLkPhone(usedPhone).formatted || usedPhone;
+              if (normalizedPhone && !smsTodaySale.phone) {
+                try {
+                  const updated = sale.customerId
+                    ? await customerService.updateCustomer(sale.customerId, { phone: normalizedPhone })
+                    : null;
+                  if (!updated && sale.customerName && sale.customerName !== 'Walk-in' && sale.customerName !== 'Valued Customer') {
+                    await customerService.findOrCreateCustomerByName(sale.customerName, normalizedPhone);
+                  }
+                } catch (err) {
+                  notify.error(err?.message || 'Could not save phone number to customer account.');
+                }
+              }
+            }}
+          />
+        )}
+      </Suspense>
 
     </div>
   );

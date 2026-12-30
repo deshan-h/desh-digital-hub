@@ -6,8 +6,10 @@ import {
   duesService, 
   customerService, 
   pendingOrderService,
-  inquiryService 
+  inquiryService,
+  settingsService 
 } from '../../services/supabaseService';
+import { syncSmsConfigFromDb, validateTextLkPhone } from '../../services/smsService';
 import { parseTimestamp, getSaleTodayValue } from '../../utils/helpers';
 import { getCachedValue } from '../../utils/memoryCache';
 import { notify } from '../../utils/toast';
@@ -214,6 +216,7 @@ export default function Admin() {
 
         // Initial fetch of pending orders
         pendingOrderService.getPendingOrders().then(orders => setPendingOrders(orders || [])).catch(console.error);
+        syncSmsConfigFromDb(settingsService).catch(() => {});
 
         // Retain user's current view; do NOT force setActiveTab('pos') on auth state/token refresh
         setAuthLoading(false);
@@ -381,11 +384,11 @@ export default function Admin() {
     setUser(null);
   };
 
-  const handleMarkAllInquiriesRead = async () => {
+  const handleMarkAllInquiriesRead = async ({ silent = false } = {}) => {
     try {
       await inquiryService.markAllAsRead();
       setInquiries(prev => prev.map(i => ({ ...i, status: 'read' })));
-      notify.success('All messages marked as read');
+      if (!silent) notify.success('All messages marked as read');
     } catch (e) {
       console.error(e);
       notify.error('Failed to mark messages as read');
@@ -500,6 +503,17 @@ export default function Admin() {
       finalCustomerName = 'No Name Provided';
     }
 
+    let normalizedPhone = '';
+    if (String(whatsappNumber || '').trim()) {
+      const phoneCheck = validateTextLkPhone(whatsappNumber, { required: false });
+      if (!phoneCheck.valid) {
+        notify.error(phoneCheck.error || 'Please enter a valid Text.lk phone number (e.g. 0719989000 or 94719989000).');
+        setCheckoutLoading(false);
+        return false;
+      }
+      normalizedPhone = phoneCheck.formatted;
+    }
+
     try {
       const cleanCartItems = cart.map(item => {
         const cleanItem = { ...item };
@@ -520,7 +534,7 @@ export default function Admin() {
 
       await salesService.completePosCheckout({
         customerName: finalCustomerName,
-        customerPhone: whatsappNumber || '',
+        customerPhone: normalizedPhone,
         saleAmount,
         discount: Number(discount),
         description: saleDescription,
@@ -543,7 +557,7 @@ export default function Admin() {
       return true;
     } catch (error) {
       console.error("Error adding sale: ", error);
-      notify.error("Checkout failed. Please try again.");
+      notify.error(error?.message || "Checkout failed. Please try again.");
       return false;
     } finally {
       setCheckoutLoading(false);
@@ -632,6 +646,7 @@ export default function Admin() {
         user={user}
         todaySalesSum={todaySalesSum}
         todaySalesList={todaySalesList}
+        customersList={customersList}
         totalPendingDues={totalPendingDues}
         pendingOrders={pendingOrders}
         setShowPendingOrdersModal={setShowPendingOrdersModal}
@@ -692,7 +707,7 @@ export default function Admin() {
               totalPendingDues={totalPendingDues}
             />
           )}
-          {activeTab === 'customers' && <Customers isAdmin={isAdmin} />}
+          {activeTab === 'customers' && <Customers isAdmin={isAdmin} salesHistory={salesHistory} />}
           {activeTab === 'expenses' && <Expenses isAdmin={isAdmin} />}
           {activeTab === 'history' && <History salesHistory={salesHistory} fetchSales={fetchSales} handleDeleteSale={handleDeleteSale} user={user} posCategories={posCategories} isAdmin={isAdmin} customersList={customersList} setActiveTab={setActiveTab} />}
           {activeTab === 'repairs' && <Repairs user={user} fetchSales={fetchSales} isAdmin={isAdmin} />}

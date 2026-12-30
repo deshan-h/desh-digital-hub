@@ -1,7 +1,8 @@
 import { useRef, useMemo, useState } from 'react';
-import { Printer, Download, X, Eye, FileText, Loader2 } from 'lucide-react';
+import { Printer, Download, X, Eye, FileText, Loader2, MessageSquare } from 'lucide-react';
 import { generateA4InvoiceHtml, normalizeToInvoiceData, getInvoiceFilename } from '../../services/printService';
 import { APP_SYSTEM_NAME } from '../../config/version';
+import SendSmsBillModal from './SendSmsBillModal';
 
 export default function InvoicePreviewModal({ 
   isOpen, 
@@ -12,6 +13,7 @@ export default function InvoicePreviewModal({
   const iframeRef = useRef(null);
   const [isPrinting, setIsPrinting] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isSmsModalOpen, setIsSmsModalOpen] = useState(false);
 
   // Normalize data and generate HTML
   const normalized = useMemo(() => {
@@ -153,6 +155,17 @@ export default function InvoicePreviewModal({
               <span>{isDownloading ? 'Generating PDF...' : 'Download PDF'}</span>
             </button>
 
+            {/* Send Bill via SMS (Text.lk) */}
+            <button
+              type="button"
+              onClick={() => setIsSmsModalOpen(true)}
+              className="py-1.5 px-3 rounded-xl text-xs font-bold bg-blue-500/15 hover:bg-blue-500/25 text-blue-300 border border-blue-500/30 transition-colors flex items-center gap-1.5 cursor-pointer active:scale-95"
+              title="Send Bill Summary via Text.lk SMS"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Send SMS</span>
+            </button>
+
             {/* Close Button */}
             <button
               type="button"
@@ -190,6 +203,13 @@ export default function InvoicePreviewModal({
         </div>
 
       </div>
+
+      <SendSmsBillModal
+        isOpen={isSmsModalOpen}
+        onClose={() => setIsSmsModalOpen(false)}
+        invoiceData={normalized}
+        options={options}
+      />
 
     </div>
   );

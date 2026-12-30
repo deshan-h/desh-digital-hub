@@ -7,6 +7,7 @@ import {
   Printer,
   Send,
   Check,
+  MessageSquare,
   Monitor,
   Cpu,
   ShieldCheck,
@@ -25,6 +26,8 @@ import { parseTimestamp } from '../../utils/helpers';
 import { COMMON_REPAIR_SERVICES } from '../../constants';
 import { notify } from '../../utils/toast';
 import { SingleDateCalendarPicker } from '../../components/common/SystemCalendarDropdown';
+import SendSmsBillModal from '../../components/common/SendSmsBillModal';
+import { buildRepairIntakeSms, validateTextLkPhone } from '../../services/smsService';
 
 export const RepairBillModal = ({
   isOpen,
@@ -33,6 +36,7 @@ export const RepairBillModal = ({
   printEstimate,
   printFinalBill
 }) => {
+  const [isSmsModalOpen, setIsSmsModalOpen] = useState(false);
   if (!isOpen || !viewingJob) return null;
 
   const isComplete = viewingJob.status === 'Completed' || viewingJob.status === 'Paid';
@@ -211,11 +215,18 @@ export const RepairBillModal = ({
             {viewingJob.whatsapp && (
               <button
                 onClick={handleWhatsAppSend}
-                className="px-4 py-2 font-sans font-bold bg-green-500 hover:bg-green-600 text-white rounded-lg flex items-center gap-2 transition-colors shadow-md"
+                className="px-4 py-2 font-sans font-bold bg-green-500 hover:bg-green-600 text-white rounded-lg flex items-center gap-2 transition-colors shadow-md cursor-pointer"
               >
                 <Send className="w-4 h-4" /> WhatsApp
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setIsSmsModalOpen(true)}
+              className="px-4 py-2 font-sans font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-lg flex items-center gap-2 transition-colors shadow-md cursor-pointer"
+            >
+              <MessageSquare className="w-4 h-4" /> Send SMS
+            </button>
             <button
               onClick={onClose}
               className="px-4 py-2 font-sans font-semibold text-slate-600 hover:bg-slate-200 rounded-lg transition-colors"
@@ -231,12 +242,20 @@ export const RepairBillModal = ({
                 printEstimate(viewingJob);
               }
             }}
-            className="px-4 py-2 font-sans font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg flex items-center gap-2 transition-colors shadow-md"
+            className="px-4 py-2 font-sans font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg flex items-center gap-2 transition-colors shadow-md cursor-pointer"
           >
             <Printer className="w-4 h-4" /> Print Bill
           </button>
         </div>
       </div>
+
+      <SendSmsBillModal
+        isOpen={isSmsModalOpen}
+        onClose={() => setIsSmsModalOpen(false)}
+        invoiceData={viewingJob}
+        options={{ isRepair: true, isEstimate: !isComplete }}
+        initialPhone={viewingJob.whatsapp || ''}
+      />
     </div>
   );
 };
@@ -340,6 +359,7 @@ export const RepairIntakeForm = ({
   const [customAccessories, setCustomAccessories] = useState(() => readSavedList('desh_custom_accessories', []));
   const [addingAccessory, setAddingAccessory] = useState(false);
   const [newAccessoryName, setNewAccessoryName] = useState('');
+  const [intakeSmsPreset, setIntakeSmsPreset] = useState(null);
 
   const technicianList = Array.from(
     new Set([...DEFAULT_TECHNICIANS, ...customTechnicians, ...(assignedTechnician ? [assignedTechnician] : [])])
@@ -470,6 +490,24 @@ export const RepairIntakeForm = ({
     window.open(`https://wa.me/${formattedPhone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
   };
 
+  const handleOpenIntakeSmsModal = () => {
+    const customerDisplay = (editCustomerName || 'Customer').trim();
+    const deviceDisplay = brandModel?.trim() ? `${activeCategory} - ${brandModel.trim()}` : activeCategory;
+    const faultText = editIssue?.trim() || commonFaults.join(', ') || 'Diagnostic Check';
+    setIntakeSmsPreset(
+      buildRepairIntakeSms({
+        ticketNumber,
+        customerName: customerDisplay,
+        deviceDisplay,
+        faultText,
+        estCost: effectiveEstCost,
+        advancePaid: advanceVal,
+        balanceDue,
+        dueDate: formattedDue
+      })
+    );
+  };
+
   return (
     <div
       className={`w-full h-full bg-[#0B0F17] text-[#F8FAFC] p-2 sm:p-3 flex flex-col gap-3 ${
@@ -551,9 +589,17 @@ export const RepairIntakeForm = ({
                 type="text"
                 value={editWhatsapp}
                 onChange={e => setEditWhatsapp(e.target.value)}
-                placeholder="+94 77 123 4567"
+                placeholder="0771234567 or 94771234567"
                 className={INPUT_CLASS}
               />
+              {editWhatsapp.trim() && (() => {
+                const check = validateTextLkPhone(editWhatsapp);
+                return (
+                  <p className={`mt-1 text-[10px] font-mono ${check.valid ? 'text-[#4ADE80]' : 'text-rose-400'}`}>
+                    {check.valid ? `Text.lk: ${check.formatted}` : check.error}
+                  </p>
+                );
+              })()}
             </div>
 
             <div>
@@ -956,10 +1002,30 @@ export const RepairIntakeForm = ({
                 <Send className="w-3.5 h-3.5 text-[#22C55E]" />
                 <span>Send WhatsApp Intake Alert</span>
               </button>
+
+              <button
+                type="button"
+                onClick={handleOpenIntakeSmsModal}
+                className="w-full py-2 px-4 rounded-lg bg-[#3B82F6]/10 hover:bg-[#3B82F6]/20 border border-[#3B82F6]/30 text-[#93C5FD] text-xs font-semibold transition-colors duration-150 flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <MessageSquare className="w-3.5 h-3.5 text-[#60A5FA]" />
+                <span>Send SMS Intake Alert</span>
+              </button>
             </div>
           </div>
         </section>
       </div>
+
+      <SendSmsBillModal
+        isOpen={intakeSmsPreset !== null}
+        onClose={() => setIntakeSmsPreset(null)}
+        initialPhone={editWhatsapp || ''}
+        presetMessage={intakeSmsPreset}
+        modalTitle="Send SMS Intake Alert"
+        modalSubtitle={`Ticket #${ticketNumber} • ${(editCustomerName || 'Customer').trim()}`}
+        messageLabel="Intake Alert SMS"
+        submitLabel="Send SMS Alert"
+      />
 
       {/* Expandable Itemized Parts, Labor, Warranty & Status Management (Full Backend Support) */}
       {showAdvancedBilling && (

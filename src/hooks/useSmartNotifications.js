@@ -10,7 +10,7 @@ const readDailyAlerts = (dateKey) => {
   try {
     const raw = localStorage.getItem(`${ALERTS_STORAGE_PREFIX}${dateKey}`);
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter((a) => a && !a.read) : [];
   } catch {
     return [];
   }
@@ -84,11 +84,8 @@ export function useSmartNotifications({
 
   const markAllAlertsRead = useCallback(() => {
     const key = getLocalDateString(new Date());
-    setSmartAlerts((prev) => {
-      const next = prev.map((a) => ({ ...a, read: true }));
-      writeDailyAlerts(key, next);
-      return next;
-    });
+    setSmartAlerts([]);
+    writeDailyAlerts(key, []);
     setDuesReadToday(true);
     try {
       localStorage.setItem(`desh_dues_read_${key}`, '1');

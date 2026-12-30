@@ -32,7 +32,7 @@ export async function uploadToCloudflare(file, onProgress, options = {}) {
   }
 
   // Automatically convert & compress to WebP format before uploading
-  let fileToUpload = file;
+  let fileToUpload;
   try {
     const compressionResult = await compressAndConvertToWebP(file, {
       maxWidth: options.maxWidth || 1600,
@@ -40,11 +40,6 @@ export async function uploadToCloudflare(file, onProgress, options = {}) {
       quality: options.quality || 0.82
     });
     fileToUpload = compressionResult.file;
-    if (import.meta.env.DEV) {
-      console.log(
-        `[Cloudflare Storage] Compressed & converted to WebP: ${file.name} (${(compressionResult.originalSize / 1024).toFixed(0)} KB) -> ${fileToUpload.name} (${(compressionResult.compressedSize / 1024).toFixed(0)} KB) [Saved ${compressionResult.savingsPercent}]`
-      );
-    }
   } catch (compErr) {
     console.warn('[Cloudflare Storage] Client compression failed or skipped, uploading original file:', compErr);
     fileToUpload = file;

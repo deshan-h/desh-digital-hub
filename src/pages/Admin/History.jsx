@@ -1,4 +1,4 @@
-import { useState, useMemo, lazy, Suspense } from 'react';
+import { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
 import { format, startOfMonth, endOfMonth, subMonths, addMonths } from 'date-fns';
 import { 
   Search, 
@@ -11,6 +11,7 @@ import {
   Printer, 
   Trash2, 
   MessageCircle, 
+  MessageSquare,
   Edit3, 
   Zap, 
   X, 
@@ -20,11 +21,14 @@ import {
   Tag, 
   ArrowUpRight, 
   Clock, 
-  Receipt
+  Receipt,
+  MoreVertical
 } from 'lucide-react';
 const InvoicePreviewModal = lazy(() => import('../../components/common/InvoicePreviewModal'));
+const SendSmsBillModal = lazy(() => import('../../components/common/SendSmsBillModal'));
 import { notify } from '../../utils/toast';
 import { customerService, salesService } from '../../services/supabaseService';
+import { validateTextLkPhone } from '../../services/smsService';
 import { getSaleGrossIncome } from '../../utils/helpers';
 
 export default function History({ 
@@ -57,6 +61,34 @@ export default function History({
   const [whatsappModalData, setWhatsappModalData] = useState(null);
   const [whatsappNumberInput, setWhatsappNumberInput] = useState('');
   const [isUpdatingCustomer, setIsUpdatingCustomer] = useState(false);
+
+  // SMS Bill Modal (Text.lk)
+  const [smsModalData, setSmsModalData] = useState(null);
+
+  // 3-Dot Row Action Dropdown Menu
+  const [openActionMenu, setOpenActionMenu] = useState(null); // { sale, isUtilitySale, openUp, top, bottom, right }
+  const actionMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!openActionMenu) return;
+    const handleOutside = (e) => {
+      if (actionMenuRef.current && !actionMenuRef.current.contains(e.target)) {
+        setOpenActionMenu(null);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setOpenActionMenu(null);
+    };
+    const handleScroll = () => setOpenActionMenu(null);
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    window.addEventListener('scroll', handleScroll, true);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+      window.removeEventListener('scroll', handleScroll, true);
+    };
+  }, [openActionMenu]);
 
   // Utility Bill Edit Modal
   const [utilityModalSale, setUtilityModalSale] = useState(null);
@@ -172,7 +204,7 @@ export default function History({
   };
 
   // WhatsApp Modal Handlers
-  const handleOpenWhatsappModal = (sale) => {
+  const resolveCustomerPhoneForSale = (sale) => {
     let customerPhone = sale.customerPhone || '';
     if (!customerPhone && sale.customerName) {
       const customer = customersList.find(c => c.name?.toLowerCase() === sale.customerName.toLowerCase());
@@ -180,6 +212,24 @@ export default function History({
         customerPhone = customer.phone;
       }
     }
+    return customerPhone;
+  };
+
+  const handleOpenSmsModal = (sale) => {
+    const resolvedPhone = resolveCustomerPhoneForSale(sale);
+    const isUtility =
+      sale.isUtility ||
+      (sale.description && sale.description.toLowerCase().includes('utility bill')) ||
+      (sale.cartItems && sale.cartItems.some((i) => i.isUtility));
+    setSmsModalData({
+      sale,
+      initialPhone: resolvedPhone,
+      options: { isUtility, isRepair: Boolean(sale.isRepair) }
+    });
+  };
+
+  const handleOpenWhatsappModal = (sale) => {
+    const customerPhone = resolveCustomerPhoneForSale(sale);
 
     if (customerPhone) {
       proceedSendWhatsapp(sale, customerPhone);
@@ -215,27 +265,28 @@ export default function History({
   };
 
   const submitWhatsappModal = async () => {
-    if (!whatsappNumberInput.trim()) {
-      notify.error("Please enter a WhatsApp number");
+    const phoneCheck = validateTextLkPhone(whatsappNumberInput, { required: true });
+    if (!phoneCheck.valid) {
+      notify.error(phoneCheck.error || "Please enter a valid Text.lk phone number (e.g. 0719989000 or 94719989000).");
       return;
     }
-    
+
     setIsUpdatingCustomer(true);
     try {
       const sale = whatsappModalData;
-      const phoneTrimmed = whatsappNumberInput.trim();
-      
+      const phoneFormatted = phoneCheck.formatted;
+
       if (sale.customerId) {
-        await customerService.updateCustomer(sale.customerId, { phone: phoneTrimmed });
+        await customerService.updateCustomer(sale.customerId, { phone: phoneFormatted });
       } else if (sale.customerName) {
-        await customerService.findOrCreateCustomerByName(sale.customerName, phoneTrimmed);
+        await customerService.findOrCreateCustomerByName(sale.customerName, phoneFormatted);
       }
 
-      proceedSendWhatsapp(sale, phoneTrimmed);
+      proceedSendWhatsapp(sale, phoneFormatted);
       setWhatsappModalData(null);
     } catch (error) {
       console.error("Error updating customer phone:", error);
-      notify.error("Failed to update customer phone");
+      notify.error(error?.message || "Failed to update customer phone");
     } finally {
       setIsUpdatingCustomer(false);
     }
@@ -753,7 +804,7 @@ export default function History({
                   <th className="px-4 py-3.5 font-bold">LABEL</th>
                   <th className="px-4 py-3.5 font-bold">DESCRIPTION</th>
                   <th className="px-4 py-3.5 font-bold text-right">AMOUNT</th>
-                  <th className="px-4 py-3.5 font-bold text-center">ACTIONS</th>
+                  <th className="px-4 py-3.5 font-bold text-center w-16">ACTIONS</th>
                 </tr>
               </thead>
               
@@ -875,44 +926,37 @@ export default function History({
                           )}
                         </td>
 
-                        {/* Actions */}
-                        <td className="px-4 py-3 text-center whitespace-nowrap align-middle">
-                          <div className="flex items-center justify-center gap-1">
-                            {isUtilitySale && (
-                              <button
-                                onClick={() => handleOpenUtilityModal(sale)}
-                                className="p-1.5 rounded-lg bg-slate-800 hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 border border-slate-700/80 transition-all cursor-pointer"
-                                title="Update Account & Reference No"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-
+                        {/* Actions (3-Dot Dropdown Trigger) */}
+                        <td
+                          className="px-4 py-3 text-center whitespace-nowrap align-middle"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="inline-flex items-center justify-center">
                             <button
-                              onClick={() => handlePrint(sale)}
-                              className="p-1.5 rounded-lg bg-slate-800 hover:bg-sky-500/20 text-slate-400 hover:text-sky-300 border border-slate-700/80 transition-all cursor-pointer"
-                              title="Print Receipt / Bill"
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (openActionMenu?.sale?.id === sale.id) {
+                                  setOpenActionMenu(null);
+                                  return;
+                                }
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                const openUp = rect.bottom + 185 > window.innerHeight;
+                                setOpenActionMenu({
+                                  sale,
+                                  isUtilitySale,
+                                  openUp,
+                                  top: rect.bottom + 6,
+                                  bottom: window.innerHeight - rect.top + 6,
+                                  right: Math.max(8, window.innerWidth - rect.right)
+                                });
+                              }}
+                              className="p-1.5 rounded-lg bg-[#1A2234] hover:bg-[#232D44] text-[#94A3B8] hover:text-[#F8FAFC] border border-[#2A354D] transition-colors cursor-pointer"
+                              title="Actions"
+                              aria-label="Transaction actions"
                             >
-                              <Printer className="w-3.5 h-3.5" />
+                              <MoreVertical className="w-4 h-4" />
                             </button>
-
-                            <button
-                              onClick={() => handleOpenWhatsappModal(sale)}
-                              className="p-1.5 rounded-lg bg-slate-800 hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-300 border border-slate-700/80 transition-all cursor-pointer"
-                              title="Send WhatsApp Bill"
-                            >
-                              <MessageCircle className="w-3.5 h-3.5" />
-                            </button>
-
-                            {isAdmin && (
-                              <button
-                                onClick={() => handleDeleteSale(sale.id)}
-                                className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 border border-slate-700/80 transition-all cursor-pointer"
-                                title="Delete Record"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
                           </div>
                         </td>
 
@@ -1099,6 +1143,94 @@ export default function History({
         </div>
       )}
 
+      {/* Fixed 3-Dot Action Dropdown Menu */}
+      {openActionMenu && (
+        <div
+          ref={actionMenuRef}
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            position: 'fixed',
+            ...(openActionMenu.openUp
+              ? { bottom: `${openActionMenu.bottom}px` }
+              : { top: `${openActionMenu.top}px` }),
+            right: `${openActionMenu.right}px`
+          }}
+          className="z-[80] w-52 bg-[#141B2A] border border-[#2A354D] rounded-xl shadow-2xl py-1.5 text-xs text-[#F8FAFC] animate-in fade-in duration-100"
+        >
+          {openActionMenu.isUtilitySale && (
+            <button
+              type="button"
+              onClick={() => {
+                const target = openActionMenu.sale;
+                setOpenActionMenu(null);
+                handleOpenUtilityModal(target);
+              }}
+              className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors"
+            >
+              <Edit3 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span className="font-medium">Update Account / Ref</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              const target = openActionMenu.sale;
+              setOpenActionMenu(null);
+              handlePrint(target);
+            }}
+            className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors"
+          >
+            <Printer className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <span className="font-medium">Print Receipt / Bill</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const target = openActionMenu.sale;
+              setOpenActionMenu(null);
+              handleOpenWhatsappModal(target);
+            }}
+            className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors"
+          >
+            <MessageCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span className="font-medium">Send WhatsApp Bill</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const target = openActionMenu.sale;
+              setOpenActionMenu(null);
+              handleOpenSmsModal(target);
+            }}
+            className="w-full px-3.5 py-2 text-left hover:bg-[#1A2234] flex items-center gap-2.5 cursor-pointer transition-colors"
+          >
+            <MessageSquare className="w-3.5 h-3.5 text-[#60A5FA] shrink-0" />
+            <span className="font-medium">Send Bill via SMS</span>
+          </button>
+
+          {isAdmin && (
+            <>
+              <div className="my-1 border-t border-[#1E293B]" />
+              <button
+                type="button"
+                onClick={() => {
+                  const targetId = openActionMenu.sale.id;
+                  setOpenActionMenu(null);
+                  handleDeleteSale(targetId);
+                }}
+                className="w-full px-3.5 py-2 text-left hover:bg-rose-500/15 text-rose-400 flex items-center gap-2.5 cursor-pointer transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                <span className="font-medium">Delete Record</span>
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
       {/* In-App Invoice Preview Modal */}
       <Suspense fallback={null}>
         {previewInvoice && (
@@ -1107,6 +1239,30 @@ export default function History({
             onClose={() => setPreviewInvoice(null)}
             invoiceData={previewInvoice}
             options={previewOptions}
+          />
+        )}
+        {smsModalData && (
+          <SendSmsBillModal
+            isOpen={!!smsModalData}
+            onClose={() => setSmsModalData(null)}
+            invoiceData={smsModalData.sale}
+            options={smsModalData.options}
+            initialPhone={smsModalData.initialPhone}
+            onSent={async (res, usedPhone) => {
+              const sale = smsModalData.sale;
+              const normalizedPhone = res?.recipient || validateTextLkPhone(usedPhone).formatted || usedPhone;
+              if (normalizedPhone && !smsModalData.initialPhone) {
+                try {
+                  if (sale.customerId) {
+                    await customerService.updateCustomer(sale.customerId, { phone: normalizedPhone });
+                  } else if (sale.customerName && sale.customerName !== 'Walk-in') {
+                    await customerService.findOrCreateCustomerByName(sale.customerName, normalizedPhone);
+                  }
+                } catch (err) {
+                  notify.error(err?.message || 'Could not save phone number to customer account.');
+                }
+              }
+            }}
           />
         )}
       </Suspense>

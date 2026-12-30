@@ -1,5 +1,6 @@
 import { supabase } from '../config/supabase';
 import { cachedFetch, invalidateCache, clearAllCache } from '../utils/memoryCache';
+import { validateTextLkPhone, getPhoneCompareKey } from './smsService';
 
 // ==========================================
 // 1. AUTH SERVICE
@@ -75,12 +76,60 @@ export const customerService = {
     );
   },
 
+  async _validateCustomerUniqueness({ name, phone, excludeIds = [] }) {
+    const excludeSet = new Set((excludeIds || []).filter(Boolean));
+    let formattedPhone = '';
+    if (phone !== undefined && String(phone || '').trim()) {
+      const check = validateTextLkPhone(phone, { required: false });
+      if (!check.valid) {
+        throw new Error(check.error || 'Invalid Text.lk phone number format.');
+      }
+      formattedPhone = check.formatted;
+    }
+
+    const cleanName = name !== undefined ? String(name || '').trim() : undefined;
+    const phoneKey = formattedPhone ? getPhoneCompareKey(formattedPhone) : '';
+
+    if (cleanName || phoneKey) {
+      const { data: existingRows, error } = await supabase
+        .from('customers')
+        .select('id, name, phone')
+        .limit(2500);
+      if (error) throw error;
+
+      const nameLower = cleanName ? cleanName.toLowerCase() : '';
+      for (const row of existingRows || []) {
+        if (excludeSet.has(row.id)) continue;
+        if (nameLower && String(row.name || '').trim().toLowerCase() === nameLower) {
+          throw new Error(`Customer "${row.name}" already exists.`);
+        }
+        if (phoneKey) {
+          const rowPhoneKey = getPhoneCompareKey(row.phone);
+          if (rowPhoneKey && rowPhoneKey === phoneKey) {
+            throw new Error(`Phone number ${formattedPhone} is already registered to "${row.name}".`);
+          }
+        }
+      }
+    }
+
+    return { cleanName, formattedPhone };
+  },
+
   async createCustomer({ name, phone = '', area = '', mostVisited = false }) {
+    const trimmedName = String(name || '').trim();
+    if (!trimmedName) {
+      throw new Error('Customer name is required.');
+    }
+    const { cleanName, formattedPhone } = await this._validateCustomerUniqueness({
+      name: trimmedName,
+      phone
+    });
+
     const { data, error } = await supabase
       .from('customers')
       .insert({
-        name: name.trim(),
-        phone: (phone || '').trim(),
+        name: cleanName,
+        phone: formattedPhone,
         area: (area || '').trim(),
         most_visited: Boolean(mostVisited)
       })
@@ -100,9 +149,15 @@ export const customerService = {
   },
 
   async updateCustomer(id, updates) {
+    const { cleanName, formattedPhone } = await this._validateCustomerUniqueness({
+      name: updates.name,
+      phone: updates.phone,
+      excludeIds: [id]
+    });
+
     const payload = {};
-    if (updates.name !== undefined) payload.name = updates.name.trim();
-    if (updates.phone !== undefined) payload.phone = (updates.phone || '').trim();
+    if (updates.name !== undefined) payload.name = cleanName;
+    if (updates.phone !== undefined) payload.phone = formattedPhone;
     if (updates.area !== undefined) payload.area = (updates.area || '').trim();
     if (updates.mostVisited !== undefined) payload.most_visited = Boolean(updates.mostVisited);
 
@@ -111,7 +166,7 @@ export const customerService = {
       .update(payload)
       .eq('id', id)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) throw error;
     invalidateCache('customers:');
@@ -133,6 +188,15 @@ export const customerService = {
     const trimmed = (name || '').trim();
     if (!trimmed || trimmed === 'No Name Provided') return null;
 
+    let formattedPhone = '';
+    if (String(phone || '').trim()) {
+      const check = validateTextLkPhone(phone, { required: false });
+      if (!check.valid) {
+        throw new Error(check.error || 'Invalid Text.lk phone number format.');
+      }
+      formattedPhone = check.formatted;
+    }
+
     const { data: existing } = await supabase
       .from('customers')
       .select('id, name, phone, area')
@@ -141,18 +205,23 @@ export const customerService = {
       .maybeSingle();
 
     if (existing) {
-      if (phone && !existing.phone) {
-        await supabase.from('customers').update({ phone: phone.trim() }).eq('id', existing.id);
+      if (formattedPhone && !existing.phone) {
+        await this._validateCustomerUniqueness({ phone: formattedPhone, excludeIds: [existing.id] });
+        await supabase.from('customers').update({ phone: formattedPhone }).eq('id', existing.id);
         invalidateCache('customers:');
       }
       return existing.id;
+    }
+
+    if (formattedPhone) {
+      await this._validateCustomerUniqueness({ phone: formattedPhone });
     }
 
     const { data: created, error } = await supabase
       .from('customers')
       .insert({
         name: trimmed,
-        phone: (phone || '').trim(),
+        phone: formattedPhone,
         area: (area || '').trim(),
         most_visited: false
       })
@@ -165,6 +234,173 @@ export const customerService = {
     }
     invalidateCache('customers:');
     return created.id;
+  },
+
+  async bulkCreateCustomers(contacts = []) {
+    if (!Array.isArray(contacts) || contacts.length === 0) return [];
+
+    const { data: existingRows, error: fetchErr } = await supabase
+      .from('customers')
+      .select('id, name, phone')
+      .limit(2500);
+    if (fetchErr) throw fetchErr;
+
+    const seenNames = new Set(
+      (existingRows || []).map((r) => String(r.name || '').trim().toLowerCase()).filter(Boolean)
+    );
+    const seenPhones = new Set(
+      (existingRows || []).map((r) => getPhoneCompareKey(r.phone)).filter(Boolean)
+    );
+
+    const rows = [];
+    for (const c of contacts) {
+      const cleanName = String(c.name || '').trim();
+      if (!cleanName) continue;
+      const nameKey = cleanName.toLowerCase();
+      if (seenNames.has(nameKey)) continue;
+
+      let formattedPhone = '';
+      if (String(c.phone || '').trim()) {
+        const phoneCheck = validateTextLkPhone(c.phone);
+        if (!phoneCheck.valid) continue;
+        formattedPhone = phoneCheck.formatted;
+        const pKey = getPhoneCompareKey(formattedPhone);
+        if (pKey && seenPhones.has(pKey)) continue;
+        if (pKey) seenPhones.add(pKey);
+      }
+
+      seenNames.add(nameKey);
+      rows.push({
+        name: cleanName,
+        phone: formattedPhone,
+        area: String(c.area || '').trim(),
+        most_visited: Boolean(c.mostVisited)
+      });
+    }
+
+    if (rows.length === 0) return [];
+
+    const inserted = [];
+    const CHUNK_SIZE = 100;
+    for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+      const chunk = rows.slice(i, i + CHUNK_SIZE);
+      const { data, error } = await supabase
+        .from('customers')
+        .insert(chunk)
+        .select('id, name, phone, area, most_visited, created_at');
+      if (error) throw error;
+      if (Array.isArray(data)) {
+        inserted.push(...data);
+      }
+    }
+
+    invalidateCache('customers:');
+    return inserted;
+  },
+
+  async bulkDeleteCustomers(customerIds = []) {
+    const cleanIds = Array.from(new Set((customerIds || []).filter(Boolean)));
+    if (cleanIds.length === 0) return true;
+    const CHUNK_SIZE = 100;
+    for (let i = 0; i < cleanIds.length; i += CHUNK_SIZE) {
+      const chunk = cleanIds.slice(i, i + CHUNK_SIZE);
+      const { error } = await supabase.from('customers').delete().in('id', chunk);
+      if (error) throw error;
+    }
+    invalidateCache('customers:');
+    invalidateCache('dues:');
+    return true;
+  },
+
+  async mergeCustomers({
+    primaryDirectoryId = null,
+    targetName,
+    targetPhone = '',
+    targetArea = '',
+    targetMostVisited = false,
+    duplicateDirectoryIds = [],
+    dueRecordIds = []
+  }) {
+    const { cleanName, formattedPhone } = await this._validateCustomerUniqueness({
+      name: targetName,
+      phone: targetPhone,
+      excludeIds: [primaryDirectoryId, ...(duplicateDirectoryIds || [])]
+    });
+
+    let survivingId = primaryDirectoryId;
+    if (survivingId) {
+      const { error: updateErr } = await supabase
+        .from('customers')
+        .update({
+          name: cleanName,
+          phone: formattedPhone,
+          area: String(targetArea || '').trim(),
+          most_visited: Boolean(targetMostVisited)
+        })
+        .eq('id', survivingId);
+      if (updateErr) throw updateErr;
+    } else {
+      const { data: created, error: createErr } = await supabase
+        .from('customers')
+        .insert({
+          name: cleanName,
+          phone: formattedPhone,
+          area: String(targetArea || '').trim(),
+          most_visited: Boolean(targetMostVisited)
+        })
+        .select('id')
+        .single();
+      if (createErr) throw createErr;
+      survivingId = created.id;
+    }
+
+    const dupIds = Array.from(
+      new Set((duplicateDirectoryIds || []).filter((id) => id && id !== survivingId))
+    );
+
+    // Reassign all child records before deleting duplicate rows so ON DELETE CASCADE never removes merged dues
+    if (dupIds.length > 0) {
+      const { error: duesMoveErr } = await supabase
+        .from('customer_dues')
+        .update({ customer_id: survivingId })
+        .in('customer_id', dupIds);
+      if (duesMoveErr) throw duesMoveErr;
+
+      await supabase
+        .from('daily_sales')
+        .update({ customer_id: survivingId, customer_name: cleanName })
+        .in('customer_id', dupIds);
+
+      await supabase
+        .from('pending_orders')
+        .update({ customer_id: survivingId, customer_name: cleanName })
+        .in('customer_id', dupIds);
+
+      await supabase
+        .from('repairs')
+        .update({ customer_id: survivingId, customer_name: cleanName })
+        .in('customer_id', dupIds);
+    }
+
+    // Reassign orphan due rows (those without customer_id) by explicit due record IDs
+    const cleanDueIds = Array.from(new Set((dueRecordIds || []).filter(Boolean)));
+    if (cleanDueIds.length > 0) {
+      const { error: orphanErr } = await supabase
+        .from('customer_dues')
+        .update({ customer_id: survivingId })
+        .in('id', cleanDueIds);
+      if (orphanErr) throw orphanErr;
+    }
+
+    if (dupIds.length > 0) {
+      const { error: delErr } = await supabase.from('customers').delete().in('id', dupIds);
+      if (delErr) throw delErr;
+    }
+
+    invalidateCache('customers:');
+    invalidateCache('dues:');
+    invalidateCache('sales:');
+    return survivingId;
   }
 };
 
@@ -395,7 +631,7 @@ export const salesService = {
       .update(payload)
       .eq('id', id)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) throw error;
     invalidateCache('sales:');
@@ -493,7 +729,7 @@ export const duesService = {
       .update(payload)
       .eq('id', id)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) throw error;
     invalidateCache('dues:');
@@ -564,7 +800,7 @@ export const categoryService = {
       .update(updates)
       .eq('id', id)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error && updates && 'order' in updates && (error.code === 'PGRST204' || String(error.message || '').includes("'order'"))) {
       const rest = { ...updates };
@@ -578,7 +814,7 @@ export const categoryService = {
         .update(rest)
         .eq('id', id)
         .select()
-        .single());
+        .maybeSingle());
     }
 
     if (error) throw error;
@@ -693,7 +929,7 @@ export const repairService = {
       .update(payload)
       .eq('id', id)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) throw error;
     return data;
@@ -860,7 +1096,7 @@ export const pendingOrderService = {
       .update(payload)
       .eq('id', id)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) throw error;
     return data;

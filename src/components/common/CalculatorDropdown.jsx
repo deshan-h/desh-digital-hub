@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Calculator, X, Delete, Copy, Check } from 'lucide-react';
 
 const safeEvaluate = (expr) => {
   try {
     const sanitized = expr.replace(/×/g, '*').replace(/÷/g, '/');
-    if (!/^[0-9+*\/%.\s()-]+$/.test(sanitized)) return null;
+    if (!/^[0-9+*/%.\s()-]+$/.test(sanitized)) return null;
     const fn = new Function('return (' + sanitized + ')');
     const val = fn();
     if (typeof val === 'number' && !isNaN(val) && isFinite(val)) {
