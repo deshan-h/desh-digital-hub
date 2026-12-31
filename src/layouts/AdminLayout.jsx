@@ -102,10 +102,11 @@ export default function AdminLayout({
   const searchRef = useRef(null);
   const appsGridRef = useRef(null);
 
-  const pendingSalesSum = (pendingOrders || []).reduce(
-    (acc, curr) => acc + (Number(curr.totalAmount || curr.total_amount) || 0),
-    0
-  );
+  const pendingSalesSum = (pendingOrders || []).reduce((acc, curr) => {
+    const subTotal = Number(curr.totalAmount || curr.total_amount) || 0;
+    const disc = Math.max(0, Number(curr.discount || 0));
+    return acc + Math.max(0, subTotal - disc);
+  }, 0);
 
   const newInquiries = (inquiries || []).filter(i => i.status === 'new');
   const [readPendingIds, setReadPendingIds] = useState(() => {
@@ -206,7 +207,9 @@ export default function AdminLayout({
       )?.phone ||
       '';
     const orderItems = order?.items || order?.cartItems || [];
-    const totalAmt = Number(order?.totalAmount || order?.total_amount || 0);
+    const subTotal = Number(order?.totalAmount || order?.total_amount || 0);
+    const discountAmt = Math.max(0, Number(order?.discount || 0));
+    const totalAmt = Math.max(0, subTotal - discountAmt);
 
     setIsPendingSalesOpen(false);
     setIsNotificationsOpen(false);
@@ -218,7 +221,7 @@ export default function AdminLayout({
         customerName: pendingCustName,
         customerPhone: matchedPhone,
         cartItems: orderItems,
-        discount: Number(order?.discount || 0),
+        discount: discountAmt,
         amount: totalAmt,
         grandTotal: totalAmt,
         advancePaid: 0,
@@ -231,10 +234,14 @@ export default function AdminLayout({
       presetMessage: buildPendingOrderReadySms({
         customerName: pendingCustName,
         items: orderItems,
+        discount: discountAmt,
         total: totalAmt
       }),
       modalTitle: 'Send Order Ready SMS',
-      modalSubtitle: `${pendingCustName} • Total: Rs. ${totalAmt.toLocaleString()}`,
+      modalSubtitle:
+        discountAmt > 0
+          ? `${pendingCustName} • Disc: -Rs. ${discountAmt.toLocaleString()} • Total: Rs. ${totalAmt.toLocaleString()}`
+          : `${pendingCustName} • Total: Rs. ${totalAmt.toLocaleString()}`,
       messageLabel: 'Order Ready Message',
       submitLabel: !matchedPhone ? 'Save & Send SMS' : 'Send Ready SMS',
       options: {}
@@ -973,7 +980,9 @@ export default function AdminLayout({
                       </div>
                       <div className="max-h-72 overflow-y-auto custom-scrollbar divide-y divide-[#1F2A3F] p-1">
                         {pendingOrders.map((order, idx) => {
-                          const totalAmt = Number(order.totalAmount || order.total_amount || 0);
+                          const subTotal = Number(order.totalAmount || order.total_amount || 0);
+                          const discountAmt = Math.max(0, Number(order.discount || 0));
+                          const totalAmt = Math.max(0, subTotal - discountAmt);
 
                           return (
                             <div key={order.id || idx} className="p-2.5 hover:bg-[#1A2234] rounded-lg flex items-center justify-between gap-2">
@@ -986,7 +995,10 @@ export default function AdminLayout({
                                 }}
                               >
                                 <p className="text-xs font-semibold text-[#F8FAFC] truncate">{order.note || 'Held Sale'}</p>
-                                <p className="text-[10px] text-[#64748B]">{(order.items || []).length} items</p>
+                                <p className="text-[10px] text-[#64748B]">
+                                  {(order.items || []).length} items
+                                  {discountAmt > 0 ? ` • Disc: -Rs. ${discountAmt.toLocaleString()}` : ''}
+                                </p>
                               </div>
                               <span className="text-xs font-mono font-semibold text-amber-300 tabular-nums shrink-0">
                                 Rs. {totalAmt.toLocaleString()}
@@ -1391,7 +1403,9 @@ export default function AdminLayout({
                           {visiblePendingNotifications.slice(0, 5).map((order, idx) => {
                             const pendingCustName = (order.customerName || order.note || 'Customer Sale').trim();
                             const orderItems = order.items || order.cartItems || [];
-                            const totalAmt = Number(order.totalAmount || order.total_amount || 0);
+                            const subTotal = Number(order.totalAmount || order.total_amount || 0);
+                            const discountAmt = Math.max(0, Number(order.discount || 0));
+                            const totalAmt = Math.max(0, subTotal - discountAmt);
 
                             return (
                               <div
@@ -1404,7 +1418,10 @@ export default function AdminLayout({
                               >
                                 <div className="min-w-0 flex-1">
                                   <div className="font-semibold text-xs text-[#F8FAFC] truncate">{pendingCustName}</div>
-                                  <div className="text-[10px] text-[#64748B] mt-0.5">{orderItems.length} items pending</div>
+                                  <div className="text-[10px] text-[#64748B] mt-0.5">
+                                    {orderItems.length} items pending
+                                    {discountAmt > 0 ? ` • Disc: -Rs. ${discountAmt.toLocaleString()}` : ''}
+                                  </div>
                                 </div>
                                 <span className="font-mono font-semibold text-xs text-amber-400 tabular-nums shrink-0">
                                   Rs {totalAmt.toFixed(2)}

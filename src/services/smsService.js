@@ -16,7 +16,7 @@ export const DEFAULT_SMS_TEMPLATES = {
   customerFollowUp:
     'Hello {{customerName}}, thank you for choosing {{shopName}}! How can we assist you today? Tel: {{shopPhone}}',
   pendingOrderReady:
-    '{{shopName}} - Order Ready\nHi {{customerName}}, your order ({{items}}) is ready for collection!\nTotal: Rs {{total}}\nThank you! Tel: {{shopPhone}}',
+    '{{shopName}} - Order Ready\nHi {{customerName}}, your order ({{items}}) is ready for collection!\n{{discountLine}}Total: Rs {{total}}\nThank you! Tel: {{shopPhone}}',
   newYearWishes:
     'Happy New Year {{year}} from {{shopName}}! Wishing you & your family joy, health & success. Visit us for all PC & Digital needs. Tel: {{shopPhone}}',
   promoOffer:
@@ -122,12 +122,14 @@ export const SMS_TEMPLATE_FIELDS = [
     key: 'pendingOrderReady',
     label: 'Pending Order Ready SMS',
     area: 'Navbar Pending Orders • Ready for Collection Alert',
-    variables: ['shopName', 'customerName', 'items', 'total', 'shopPhone'],
+    variables: ['shopName', 'customerName', 'items', 'discountLine', 'discount', 'total', 'shopPhone'],
     sampleVars: {
       shopName: 'DESH Digital Hub',
       customerName: 'Kasun Perera',
       items: 'CV Typing & Color Print x2',
-      total: '1,200',
+      discountLine: 'Discount: -Rs 200\n',
+      discount: '200',
+      total: '1,000',
       shopPhone: '071 998 9000'
     }
   },
@@ -156,12 +158,19 @@ export const SMS_TEMPLATE_FIELDS = [
   }
 ];
 
+const LEGACY_PENDING_READY_TEMPLATE =
+  '{{shopName}} - Order Ready\nHi {{customerName}}, your order ({{items}}) is ready for collection!\nTotal: Rs {{total}}\nThank you! Tel: {{shopPhone}}';
+
 function mergeTemplates(customTemplates = {}) {
   const merged = { ...DEFAULT_SMS_TEMPLATES };
   if (customTemplates && typeof customTemplates === 'object') {
     Object.keys(DEFAULT_SMS_TEMPLATES).forEach((key) => {
       if (typeof customTemplates[key] === 'string' && customTemplates[key].trim()) {
-        merged[key] = customTemplates[key];
+        if (key === 'pendingOrderReady' && customTemplates[key].trim() === LEGACY_PENDING_READY_TEMPLATE) {
+          merged[key] = DEFAULT_SMS_TEMPLATES.pendingOrderReady;
+        } else {
+          merged[key] = customTemplates[key];
+        }
       }
     });
   }
@@ -644,7 +653,7 @@ export function buildCustomerFollowUpSms(customerName) {
 /**
  * Build SMS notification telling the customer their pending order is ready for collection.
  */
-export function buildPendingOrderReadySms({ customerName, items = [], total = 0 } = {}) {
+export function buildPendingOrderReadySms({ customerName, items = [], total = 0, discount = 0 } = {}) {
   const shopName = SHOP_DETAILS?.name || 'DESH Digital Hub';
   const shopPhone = SHOP_DETAILS?.phone || '071 998 9000';
   const rawName = (customerName || '').trim();
@@ -664,12 +673,17 @@ export function buildPendingOrderReadySms({ customerName, items = [], total = 0 
     itemParts.push(`+${list.length - 2} more`);
   }
 
+  const discountVal = Math.max(0, Number(discount || 0));
+  const discountLine = discountVal > 0 ? `Discount: -Rs ${fmtCurrency(discountVal)}\n` : '';
+
   const template = getSmsTemplates().pendingOrderReady || DEFAULT_SMS_TEMPLATES.pendingOrderReady;
   return renderSmsTemplate(template, {
     shopName,
     shopPhone,
     customerName: cleanName,
     items: itemParts.join(', ') || 'your items',
+    discount: discountVal > 0 ? fmtCurrency(discountVal) : '0',
+    discountLine,
     total: fmtCurrency(total)
   });
 }
