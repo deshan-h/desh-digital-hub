@@ -1,4 +1,4 @@
-import { validateTextLkPhone, getPhoneCompareKey } from '../services/smsService';
+import { validateTextLkPhone, getPhoneCompareKey } from '../services/smsService.js';
 
 /**
  * RFC-4180 compliant CSV parser supporting UTF-8 BOM, quoted fields,
@@ -54,6 +54,31 @@ export function parseCsvRows(csvText = '') {
   }
 
   return rows.filter((r) => r.some((cell) => String(cell || '').trim() !== ''));
+}
+
+/**
+ * Strip emojis, copyright/trademark/misc symbols (©, ★, ♥, etc.), control chars, and stray punctuation
+ * from contact names while preserving Latin, Sinhala, Tamil letters & combining vowel marks.
+ */
+export function cleanImportedContactName(rawName = '', { trimEdges = true } = {}) {
+  const original = String(rawName || '');
+  if (!original.trim()) return '';
+  const cleaned = original
+    .replace(/\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]|[\u{1F3FB}-\u{1F3FF}]|\uFE0E|\uFE0F|\u200D|\u20E3/gu, ' ')
+    .replace(/[\p{S}\p{C}]/gu, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}\s.'’&/()-]/gu, ' ')
+    .replace(/\(\s*\)/g, ' ')
+    .replace(/\s+/g, ' ');
+
+  if (!trimEdges) {
+    return cleaned.replace(/^[.&/()'\s-]+/, '');
+  }
+
+  return cleaned
+    .trim()
+    .replace(/^[.&/()'\s-]+/, '')
+    .replace(/[&/('\s-]+$/, '')
+    .trim();
 }
 
 /**
@@ -122,21 +147,21 @@ export function extractGoogleContacts(csvText = '') {
     });
 
     // Build Name: Google CSV (`Name` or `First/Middle/Last` or `Given/Additional/Family`) or generic CSV
-    let name = getFirstNonEmpty(record, [
+    let rawName = getFirstNonEmpty(record, [
       'name',
       'full name',
       'customer name',
       'display name'
     ]);
 
-    if (!name) {
-      name = joinNameParts(record, ['first name', 'middle name', 'last name']);
+    if (!rawName) {
+      rawName = joinNameParts(record, ['first name', 'middle name', 'last name']);
     }
-    if (!name) {
-      name = joinNameParts(record, ['given name', 'additional name', 'family name']);
+    if (!rawName) {
+      rawName = joinNameParts(record, ['given name', 'additional name', 'family name']);
     }
-    if (!name) {
-      name = getFirstNonEmpty(record, [
+    if (!rawName) {
+      rawName = getFirstNonEmpty(record, [
         'file as',
         'nickname',
         'organization name',
@@ -145,7 +170,10 @@ export function extractGoogleContacts(csvText = '') {
       ]);
     }
 
-    // Extract Phone: Google CSV (`Phone 1 - Value` .. `Phone 4 - Value`) or Outlook/Generic CSV
+    const name = cleanImportedContactName(rawName);
+    const nameCleaned = Boolean(rawName) && name !== rawName;
+
+    // Extract up to 2 distinct valid Text.lk phone numbers across all phone columns & multi-value cells
     const phoneFields = [
       'phone 1 - value',
       'phone 2 - value',
@@ -155,41 +183,59 @@ export function extractGoogleContacts(csvText = '') {
       'mobile',
       'phone number',
       'phone',
+      'phone number 2',
+      'phone 2',
+      'secondary phone',
+      'alt phone',
       'whatsapp',
       'home phone',
       'business phone',
       'other phone'
     ];
 
-    let phone = '';
+    const validPhones = [];
+    const seenValidKeys = new Set();
     let firstRawPhone = '';
     let invalidPhoneError = '';
+
     for (const field of phoneFields) {
-      if (record[field]) {
-        const rawVal = String(record[field]).trim();
-        if (!firstRawPhone) firstRawPhone = rawVal;
-        const normalized = normalizeImportedPhone(rawVal);
-        if (normalized) {
-          phone = normalized;
-          invalidPhoneError = '';
-          break;
-        }
-        const firstPart = rawVal.split(/:::|;|\n/).map((p) => p.trim()).find(Boolean) || rawVal;
-        const check = validateTextLkPhone(firstPart, { required: true });
-        if (!check.valid && !invalidPhoneError) {
+      if (!record[field]) continue;
+      const rawVal = String(record[field]).trim();
+      if (!rawVal) continue;
+      if (!firstRawPhone) firstRawPhone = rawVal;
+
+      const parts = rawVal
+        .split(/:::|;|\n|,|\||\//)
+        .map((p) => p.trim())
+        .filter(Boolean);
+
+      for (const part of parts) {
+        const check = validateTextLkPhone(part, { required: true });
+        if (check.valid) {
+          const k = getPhoneCompareKey(check.formatted);
+          if (k && !seenValidKeys.has(k)) {
+            seenValidKeys.add(k);
+            validPhones.push(check.formatted);
+          }
+        } else if (!invalidPhoneError) {
           invalidPhoneError = check.error || 'Invalid Text.lk phone format';
         }
       }
     }
 
-    const area = getFirstNonEmpty(record, [
-      'address 1 - city',
-      'address 1 - region',
-      'city',
-      'area',
-      'location',
-      'town'
-    ]);
+    const phone = validPhones[0] || '';
+    const phone2 = validPhones[1] || '';
+
+    const area = cleanImportedContactName(
+      getFirstNonEmpty(record, [
+        'address 1 - city',
+        'address 1 - region',
+        'city',
+        'area',
+        'location',
+        'town'
+      ])
+    );
 
     if (!name && !firstRawPhone) {
       skippedCount += 1;
@@ -206,7 +252,9 @@ export function extractGoogleContacts(csvText = '') {
     contacts.push({
       rowNumber: idx + 2,
       name: finalName,
+      nameCleaned,
       phone: phone || firstRawPhone,
+      phone2,
       phoneValid: Boolean(phone),
       phoneError: phone ? '' : invalidPhoneError,
       area

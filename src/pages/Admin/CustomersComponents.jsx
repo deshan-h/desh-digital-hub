@@ -234,7 +234,12 @@ export function CustomersFiltersBar({
   onDuesStatusFilterChange,
   hasActiveFilters,
   onResetFilters,
-  filteredCount
+  filteredCount,
+  duplicatePhonesCount = 0,
+  showDuplicatesOnly = false,
+  onToggleDuplicatesOnly,
+  autoMergeCount = 0,
+  onOpenAutoMerge
 }) {
   return (
     <div className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] p-2.5 flex flex-wrap xl:flex-nowrap items-center gap-2 shrink-0">
@@ -329,6 +334,36 @@ export function CustomersFiltersBar({
         <ChevronDown className="w-3.5 h-3.5 text-[#94A3B8] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
       </div>
 
+      {/* Duplicate Phones Filter Chip */}
+      {duplicatePhonesCount > 0 && onToggleDuplicatesOnly && (
+        <button
+          type="button"
+          onClick={onToggleDuplicatesOnly}
+          className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors duration-150 flex items-center gap-1.5 cursor-pointer shrink-0 ${
+            showDuplicatesOnly
+              ? 'bg-amber-500/20 border-amber-500/60 text-amber-300'
+              : 'bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/35 text-amber-300'
+          }`}
+          title="Filter duplicate contacts sharing a phone number or name so you can merge them safely"
+        >
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          <span>Duplicates ({duplicatePhonesCount})</span>
+        </button>
+      )}
+
+      {/* Auto Merge Same-Name Duplicates Button */}
+      {autoMergeCount > 0 && onOpenAutoMerge && (
+        <button
+          type="button"
+          onClick={onOpenAutoMerge}
+          className="px-3 py-1.5 rounded-lg border bg-[#3B82F6]/15 hover:bg-[#3B82F6]/25 border-[#3B82F6]/45 text-[#60A5FA] text-xs font-semibold transition-colors duration-150 flex items-center gap-1.5 cursor-pointer shrink-0"
+          title="Auto-merge same-name duplicates: adds new phone numbers to existing profiles without altering records"
+        >
+          <GitMerge className="w-3.5 h-3.5 shrink-0" />
+          <span>Auto Merge ({autoMergeCount})</span>
+        </button>
+      )}
+
       {/* Reset Button */}
       <button
         type="button"
@@ -358,6 +393,8 @@ export const AddCustomerForm = ({
   setName,
   phone,
   setPhone,
+  phone2 = '',
+  setPhone2,
   area,
   setArea,
   amount,
@@ -374,15 +411,25 @@ export const AddCustomerForm = ({
   const dropdownRef = useRef(null);
 
   const phoneCheck = phone.trim() ? validateTextLkPhone(phone, { required: true }) : null;
-  const { duplicateNameCustomer, duplicatePhoneCustomer } = findDuplicateCustomer(directoryRecords, {
-    name: activeCustomersTab === 'all' ? name : '',
-    phone: phoneCheck?.valid ? phoneCheck.formatted : phone,
-    excludeNameKey: activeCustomersTab === 'dues' ? name : null
-  });
+  const phone2Check = phone2.trim() ? validateTextLkPhone(phone2, { required: false }) : null;
+  const sameAsPhone1 =
+    Boolean(phoneCheck?.valid && phone2Check?.valid && phoneCheck.formatted === phone2Check.formatted);
+  const { duplicateNameCustomer, duplicatePhoneCustomer, duplicatePhone2Customer } = findDuplicateCustomer(
+    directoryRecords,
+    {
+      name: activeCustomersTab === 'all' ? name : '',
+      phone: phoneCheck?.valid ? phoneCheck.formatted : phone,
+      phone2: phone2Check?.valid ? phone2Check.formatted : phone2,
+      excludeNameKey: activeCustomersTab === 'dues' ? name : null
+    }
+  );
   const hasValidationError =
     (activeCustomersTab === 'all' && Boolean(duplicateNameCustomer)) ||
     Boolean(phoneCheck && !phoneCheck.valid) ||
-    Boolean(duplicatePhoneCustomer);
+    Boolean(phone2Check && !phone2Check.valid) ||
+    sameAsPhone1 ||
+    Boolean(duplicatePhoneCustomer) ||
+    Boolean(duplicatePhone2Customer);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -420,7 +467,7 @@ export const AddCustomerForm = ({
       <form
         onSubmit={handleSubmit}
         className={`p-4 grid grid-cols-1 md:grid-cols-2 ${
-          activeCustomersTab === 'dues' ? 'xl:grid-cols-5' : 'xl:grid-cols-4'
+          activeCustomersTab === 'dues' ? 'xl:grid-cols-5' : 'xl:grid-cols-5'
         } gap-3.5 items-end`}
       >
         <div>
@@ -457,6 +504,7 @@ export const AddCustomerForm = ({
                           onClick={() => {
                             setName(c.name);
                             if (c.phone) setPhone(c.phone);
+                            if (setPhone2) setPhone2(c.phone2 || '');
                             if (c.area) setArea(c.area);
                             setIsDropdownOpen(false);
                           }}
@@ -531,6 +579,53 @@ export const AddCustomerForm = ({
             </div>
           )}
         </div>
+
+        {activeCustomersTab === 'all' && setPhone2 && (
+          <div>
+            <label className="block text-[11px] font-semibold text-[#94A3B8] uppercase tracking-wider mb-1.5">
+              Phone Number 2
+            </label>
+            <div className="relative">
+              <Phone className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B] pointer-events-none" />
+              <input
+                type="tel"
+                value={phone2}
+                onChange={(e) => setPhone2(e.target.value)}
+                className={`w-full bg-[#1A2234] border ${
+                  (phone2Check && !phone2Check.valid) || sameAsPhone1 || duplicatePhone2Customer
+                    ? 'border-rose-500/70 focus:border-rose-400 focus:ring-rose-500'
+                    : 'border-[#2A354D] focus:border-[#3B82F6] focus:ring-[#3B82F6]'
+                } focus:ring-1 rounded-lg pl-9 pr-3 py-2 text-xs text-[#F8FAFC] placeholder:text-[#64748B] font-mono focus:outline-none transition-colors`}
+                placeholder="Optional 2nd number"
+              />
+            </div>
+            {phone2.trim() && (
+              <div className="mt-1 text-[10px] font-mono">
+                {phone2Check && !phone2Check.valid ? (
+                  <span className="text-rose-400 flex items-center gap-1">
+                    <AlertCircle className="w-3 h-3 shrink-0" />
+                    <span>{phone2Check.error}</span>
+                  </span>
+                ) : sameAsPhone1 ? (
+                  <span className="text-rose-400 flex items-center gap-1 font-sans">
+                    <AlertCircle className="w-3 h-3 shrink-0" />
+                    <span>Same as Phone Number 1</span>
+                  </span>
+                ) : duplicatePhone2Customer ? (
+                  <span className="text-rose-400 flex items-center gap-1 font-sans">
+                    <AlertCircle className="w-3 h-3 shrink-0" />
+                    <span>Number already used by &ldquo;{duplicatePhone2Customer.name}&rdquo;</span>
+                  </span>
+                ) : (
+                  <span className="text-[#4ADE80] flex items-center gap-1">
+                    <CheckCircle2 className="w-3 h-3 shrink-0" />
+                    <span>Text.lk: {phone2Check?.formatted}</span>
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {activeCustomersTab === 'all' && (
           <div>
@@ -709,6 +804,7 @@ export function CustomersTable({
   selectedKeys,
   onToggleSelect,
   onToggleSelectPage,
+  onQuickMergeDuplicate,
   onResetFilters,
   onPageChange
 }) {
@@ -757,6 +853,7 @@ export function CustomersTable({
               <th className="py-3 px-2 text-center w-9">★</th>
               <th className="py-3 px-3.5 whitespace-nowrap">Customer Name</th>
               <th className="py-3 px-3.5 whitespace-nowrap w-40">Phone Number</th>
+              <th className="py-3 px-3.5 whitespace-nowrap w-40 hidden md:table-cell">Phone Number 2</th>
               <th className="py-3 px-3.5 whitespace-nowrap w-40 hidden sm:table-cell">Area / Town</th>
               {activeCustomersTab !== 'all' && (
                 <th className="py-3 px-3.5 text-right whitespace-nowrap w-44">
@@ -769,7 +866,7 @@ export function CustomersTable({
           <tbody className="divide-y divide-[#1F2A3F]">
             {loading ? (
               <tr>
-                <td colSpan={activeCustomersTab === 'all' ? 6 : 7} className="py-14 text-center text-[#94A3B8]">
+                <td colSpan={activeCustomersTab === 'all' ? 7 : 8} className="py-14 text-center text-[#94A3B8]">
                   <div className="flex flex-col items-center justify-center gap-2">
                     <RefreshCw className="w-5 h-5 animate-spin text-[#3B82F6]" />
                     <span className="text-xs font-medium">Loading customer records...</span>
@@ -778,7 +875,7 @@ export function CustomersTable({
               </tr>
             ) : paginatedGroups.length === 0 ? (
               <tr>
-                <td colSpan={activeCustomersTab === 'all' ? 6 : 7} className="py-14 text-center">
+                <td colSpan={activeCustomersTab === 'all' ? 7 : 8} className="py-14 text-center">
                   <div className="flex flex-col items-center justify-center gap-2 text-[#64748B]">
                     <Users className="w-9 h-9 stroke-[1.5] text-[#64748B]" />
                     <p className="text-sm font-semibold text-[#CBD5E1]">No customer records found</p>
@@ -796,7 +893,9 @@ export function CustomersTable({
             ) : (
               paginatedGroups.map((group) => {
                 const isPaying = payingRecordId === group.nameKey;
+                const isEditingName = editingRecordId === group.nameKey && editingField === 'name';
                 const isEditingPhone = editingRecordId === group.nameKey && editingField === 'phone';
+                const isEditingPhone2 = editingRecordId === group.nameKey && editingField === 'phone2';
                 const isEditingArea = editingRecordId === group.nameKey && editingField === 'area';
                 const isSelected = Boolean(selectedKeys?.has(group.nameKey));
 
@@ -849,14 +948,89 @@ export function CustomersTable({
                           {(group.name || 'C').substring(0, 2).toUpperCase()}
                         </div>
                         <div className="min-w-0">
-                          <div className="font-semibold text-[#F8FAFC] text-xs truncate max-w-[200px]">
-                            {group.name}
-                          </div>
-                          {activeCustomersTab !== 'all' && group.records.length > 0 && (
-                            <div className="text-[11px] text-[#64748B]">
-                              {group.records.length} {group.records.length === 1 ? 'entry' : 'entries'}
+                          {isEditingName ? (
+                            <div
+                              className="flex items-center gap-1 bg-[#1A2234] rounded-lg px-1.5 py-1 border border-[#3B82F6]"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <input
+                                type="text"
+                                value={editingValue}
+                                autoFocus
+                                onChange={(e) => setEditingValue(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') onSaveEdit(group, 'name');
+                                  if (e.key === 'Escape') onCancelEdit();
+                                }}
+                                className="bg-transparent text-[#F8FAFC] text-xs px-1 w-36 outline-none font-medium"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => onSaveEdit(group, 'name')}
+                                className="text-[#22C55E] hover:opacity-80 cursor-pointer"
+                                title="Save customer name"
+                              >
+                                <CheckCircle className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={onCancelEdit}
+                                className="text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
+                                title="Cancel"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5 flex-wrap group/name">
+                              <span className="font-semibold text-[#F8FAFC] text-xs truncate max-w-[200px]">
+                                {group.name}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onStartEdit(group.nameKey, 'name', group.name || '');
+                                }}
+                                className="opacity-0 group-hover/name:opacity-100 text-[#64748B] hover:text-[#60A5FA] p-0.5 transition-opacity cursor-pointer"
+                                title="Edit customer name"
+                              >
+                                <Edit className="w-3 h-3" />
+                              </button>
+                              {group.hasDuplicatePhone && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (onQuickMergeDuplicate) onQuickMergeDuplicate(group);
+                                  }}
+                                  title={
+                                    group.duplicateReason === 'name'
+                                      ? 'Duplicate contact name found — click to merge safely without losing bills'
+                                      : group.duplicateReason === 'both'
+                                        ? 'Duplicate name & phone number found — click to merge safely without losing bills'
+                                        : 'Same phone number found on multiple contacts — click to merge safely without losing bills'
+                                  }
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-[10px] font-medium cursor-pointer transition-colors"
+                                >
+                                  <GitMerge className="w-2.5 h-2.5" />
+                                  <span>Duplicate • Merge</span>
+                                </button>
+                              )}
                             </div>
                           )}
+                          <div className="flex items-center gap-2 text-[11px] text-[#64748B]">
+                            {group.allTimeBillCount > 0 && (
+                              <span className="text-[#60A5FA] font-mono">
+                                {group.allTimeBillCount} {group.allTimeBillCount === 1 ? 'bill' : 'bills'}
+                              </span>
+                            )}
+                            {activeCustomersTab !== 'all' && group.records.length > 0 && (
+                              <span>
+                                {group.records.length} {group.records.length === 1 ? 'due' : 'dues'}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </td>
@@ -872,13 +1046,24 @@ export function CustomersTable({
                             type="text"
                             value={editingValue}
                             autoFocus
+                            placeholder="Empty = clear"
                             onChange={(e) => setEditingValue(e.target.value)}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') onSaveEdit(group, 'phone');
                               if (e.key === 'Escape') onCancelEdit();
                             }}
-                            className="bg-transparent text-[#F8FAFC] text-xs px-1 w-24 outline-none font-mono"
+                            className="bg-transparent text-[#F8FAFC] text-xs px-1 w-24 outline-none font-mono placeholder:text-[#475569]"
                           />
+                          {editingValue.trim() && (
+                            <button
+                              type="button"
+                              onClick={() => onSaveEdit(group, 'phone', '')}
+                              className="text-rose-400 hover:text-rose-300 cursor-pointer"
+                              title="Clear phone number"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => onSaveEdit(group, 'phone')}
@@ -905,7 +1090,70 @@ export function CustomersTable({
                             type="button"
                             onClick={() => onStartEdit(group.nameKey, 'phone', group.phone || '')}
                             className="opacity-0 group-hover/phone:opacity-100 text-[#64748B] hover:text-[#60A5FA] p-0.5 transition-opacity cursor-pointer"
-                            title="Edit phone"
+                            title="Edit or clear phone"
+                          >
+                            <Edit className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+                    </td>
+
+                    {/* Phone Number 2 */}
+                    <td
+                      className="py-2.5 px-3.5 align-middle font-mono text-[#94A3B8] hidden md:table-cell"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {isEditingPhone2 ? (
+                        <div className="flex items-center gap-1 bg-[#1A2234] rounded-lg px-1.5 py-1 border border-[#3B82F6]">
+                          <input
+                            type="text"
+                            value={editingValue}
+                            autoFocus
+                            placeholder="Empty = clear"
+                            onChange={(e) => setEditingValue(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') onSaveEdit(group, 'phone2');
+                              if (e.key === 'Escape') onCancelEdit();
+                            }}
+                            className="bg-transparent text-[#F8FAFC] text-xs px-1 w-24 outline-none font-mono placeholder:text-[#475569]"
+                          />
+                          {editingValue.trim() && (
+                            <button
+                              type="button"
+                              onClick={() => onSaveEdit(group, 'phone2', '')}
+                              className="text-rose-400 hover:text-rose-300 cursor-pointer"
+                              title="Clear Phone Number 2"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onSaveEdit(group, 'phone2')}
+                            className="text-[#22C55E] hover:opacity-80 cursor-pointer"
+                            title="Save Phone Number 2"
+                          >
+                            <CheckCircle className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={onCancelEdit}
+                            className="text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
+                            title="Cancel"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5 group/phone2">
+                          <span className="text-xs">
+                            {group.phone2 || <span className="text-[#475569] italic font-sans">—</span>}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onStartEdit(group.nameKey, 'phone2', group.phone2 || '')}
+                            className="opacity-0 group-hover/phone2:opacity-100 text-[#64748B] hover:text-[#60A5FA] p-0.5 transition-opacity cursor-pointer"
+                            title="Edit or clear Phone Number 2"
                           >
                             <Edit className="w-3 h-3" />
                           </button>
@@ -1544,7 +1792,7 @@ export const CustomerPhoneModal = ({
   const { duplicatePhoneCustomer } = findDuplicateCustomer(existingCustomers, {
     phone: phoneCheck?.valid ? phoneCheck.formatted : phoneInput,
     excludeId: customer.directoryId || null,
-    excludeNameKey: customer.nameKey || customer.name
+    excludeNameKey: customer.nameLower || customer.name
   });
   const canSubmit = !isSaving && Boolean(phoneCheck?.valid) && !duplicatePhoneCustomer;
 
@@ -1664,15 +1912,22 @@ function MergeCustomersModalContent({
   isMerging
 }) {
   const defaultPrimary =
-    selectedGroups.find((g) => g.directoryId && g.phone) ||
-    selectedGroups.find((g) => g.directoryId) ||
-    selectedGroups[0];
+    [...selectedGroups].sort((a, b) => {
+      const aScore = (a.allTimeBillCount || 0) * 10 + (a.records?.length || 0) * 5 + (a.directoryId ? 2 : 0) + (a.phone ? 1 : 0);
+      const bScore = (b.allTimeBillCount || 0) * 10 + (b.records?.length || 0) * 5 + (b.directoryId ? 2 : 0) + (b.phone ? 1 : 0);
+      return bScore - aScore;
+    })[0] || selectedGroups[0];
 
   const [primaryKey, setPrimaryKey] = useState(defaultPrimary.nameKey);
   const [targetName, setTargetName] = useState(defaultPrimary.name || '');
-  const [targetPhone, setTargetPhone] = useState(
-    defaultPrimary.phone || selectedGroups.find((g) => g.phone)?.phone || ''
-  );
+  const initialPhone1 = defaultPrimary.phone || selectedGroups.find((g) => g.phone)?.phone || '';
+  const initialPhone2 =
+    defaultPrimary.phone2 ||
+    selectedGroups.find((g) => g.phone2)?.phone2 ||
+    selectedGroups.find((g) => g.phone && g.phone !== initialPhone1)?.phone ||
+    '';
+  const [targetPhone, setTargetPhone] = useState(initialPhone1);
+  const [targetPhone2, setTargetPhone2] = useState(initialPhone2);
   const [targetArea, setTargetArea] = useState(
     defaultPrimary.area || selectedGroups.find((g) => g.area)?.area || ''
   );
@@ -1680,16 +1935,29 @@ function MergeCustomersModalContent({
   const handleSelectPrimary = (group) => {
     setPrimaryKey(group.nameKey);
     setTargetName(group.name || '');
-    setTargetPhone(group.phone || selectedGroups.find((g) => g.phone)?.phone || '');
+    const p1 = group.phone || selectedGroups.find((g) => g.phone)?.phone || '';
+    const p2 =
+      group.phone2 ||
+      selectedGroups.find((g) => g.phone2)?.phone2 ||
+      selectedGroups.find((g) => g.phone && g.phone !== p1)?.phone ||
+      '';
+    setTargetPhone(p1);
+    setTargetPhone2(p2);
     setTargetArea(group.area || selectedGroups.find((g) => g.area)?.area || '');
   };
 
   const mergePhoneCheck = targetPhone.trim() ? validateTextLkPhone(targetPhone, { required: false }) : null;
+  const mergePhone2Check = targetPhone2.trim() ? validateTextLkPhone(targetPhone2, { required: false }) : null;
+  const mergeSamePhones = Boolean(
+    mergePhoneCheck?.valid && mergePhone2Check?.valid && mergePhoneCheck.formatted === mergePhone2Check.formatted
+  );
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!targetName.trim()) return;
     if (mergePhoneCheck && !mergePhoneCheck.valid) return;
+    if (mergePhone2Check && !mergePhone2Check.valid) return;
+    if (mergeSamePhones) return;
     const primaryGroup = selectedGroups.find((g) => g.nameKey === primaryKey) || selectedGroups[0];
     const duplicateDirectoryIds = selectedGroups
       .filter((g) => g.nameKey !== primaryGroup.nameKey && g.directoryId)
@@ -1702,6 +1970,7 @@ function MergeCustomersModalContent({
       primaryDirectoryId: primaryGroup.directoryId || null,
       targetName: targetName.trim(),
       targetPhone: mergePhoneCheck ? mergePhoneCheck.formatted : '',
+      targetPhone2: mergePhone2Check ? mergePhone2Check.formatted : '',
       targetArea: targetArea.trim(),
       targetMostVisited: false,
       duplicateDirectoryIds,
@@ -1743,6 +2012,13 @@ function MergeCustomersModalContent({
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
+          <div className="bg-[#22C55E]/10 border border-[#22C55E]/25 rounded-lg px-3 py-2 text-[11px] text-[#86EFAC] flex items-start gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#4ADE80]" />
+            <span>
+              All existing POS bills, repair jobs, pending orders, and customer dues from merged profiles will be transferred safely to the primary account without breaking any records.
+            </span>
+          </div>
+
           <div>
             <label className="block text-[11px] font-semibold text-[#94A3B8] uppercase tracking-wider mb-2">
               Select Primary Customer to Keep
@@ -1768,9 +2044,22 @@ function MergeCustomersModalContent({
                         className="text-[#3B82F6] focus:ring-[#3B82F6] bg-[#1A2234] cursor-pointer"
                       />
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold truncate">{g.name}</div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-semibold truncate">{g.name}</span>
+                          {(g.allTimeBillCount || 0) > 0 && (
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#3B82F6]/15 text-[#60A5FA] border border-[#3B82F6]/30 shrink-0">
+                              {g.allTimeBillCount} {g.allTimeBillCount === 1 ? 'bill' : 'bills'}
+                            </span>
+                          )}
+                          {(g.records?.length || 0) > 0 && (
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
+                              {g.records.length} {g.records.length === 1 ? 'due' : 'dues'}
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[11px] text-[#94A3B8] font-mono truncate">
                           {g.phone || 'No phone'}
+                          {g.phone2 ? ` • ${g.phone2}` : ''}
                           {g.area ? ` • ${g.area}` : ''}
                         </div>
                       </div>
@@ -1803,13 +2092,25 @@ function MergeCustomersModalContent({
               <label className="block text-[11px] font-semibold text-[#94A3B8] uppercase tracking-wider mb-1">
                 Phone Number
               </label>
-              <input
-                type="text"
-                value={targetPhone}
-                onChange={(e) => setTargetPhone(e.target.value)}
-                placeholder="07XXXXXXXX or 947XXXXXXXX"
-                className="w-full bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] rounded-lg px-3 py-2 text-xs text-[#F8FAFC] font-mono outline-none"
-              />
+              <div className="relative">
+                <input
+                  type="text"
+                  value={targetPhone}
+                  onChange={(e) => setTargetPhone(e.target.value)}
+                  placeholder="07XXXXXXXX or 947XXXXXXXX"
+                  className="w-full bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] rounded-lg pl-3 pr-8 py-2 text-xs text-[#F8FAFC] font-mono outline-none"
+                />
+                {targetPhone.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setTargetPhone('')}
+                    title="Clear Phone Number"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-[#94A3B8] hover:text-rose-400 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
               {targetPhone.trim() && (
                 <p className={`mt-1 text-[10px] font-mono ${mergePhoneCheck?.valid ? 'text-[#4ADE80]' : 'text-rose-400'}`}>
                   {mergePhoneCheck?.valid ? `Text.lk: ${mergePhoneCheck.formatted}` : mergePhoneCheck?.error}
@@ -1817,6 +2118,39 @@ function MergeCustomersModalContent({
               )}
             </div>
             <div>
+              <label className="block text-[11px] font-semibold text-[#94A3B8] uppercase tracking-wider mb-1">
+                Phone Number 2
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={targetPhone2}
+                  onChange={(e) => setTargetPhone2(e.target.value)}
+                  placeholder="Optional 2nd number"
+                  className="w-full bg-[#1A2234] border border-[#2A354D] focus:border-[#3B82F6] rounded-lg pl-3 pr-8 py-2 text-xs text-[#F8FAFC] font-mono outline-none"
+                />
+                {targetPhone2.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setTargetPhone2('')}
+                    title="Clear Phone Number 2"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-[#94A3B8] hover:text-rose-400 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              {targetPhone2.trim() && (
+                <p className={`mt-1 text-[10px] font-mono ${mergePhone2Check?.valid && !mergeSamePhones ? 'text-[#4ADE80]' : 'text-rose-400'}`}>
+                  {mergeSamePhones
+                    ? 'Cannot match Phone Number 1'
+                    : mergePhone2Check?.valid
+                      ? `Text.lk: ${mergePhone2Check.formatted}`
+                      : mergePhone2Check?.error}
+                </p>
+              )}
+            </div>
+            <div className="sm:col-span-2">
               <label className="block text-[11px] font-semibold text-[#94A3B8] uppercase tracking-wider mb-1">
                 Area / Town
               </label>
@@ -1830,6 +2164,47 @@ function MergeCustomersModalContent({
             </div>
           </div>
 
+          {/* Pre-submit Final Merge Result Preview */}
+          {(() => {
+            const totalBills = selectedGroups.reduce((sum, g) => sum + (g.allTimeBillCount || 0), 0);
+            const totalDues = selectedGroups.reduce((sum, g) => sum + (g.records?.length || 0), 0);
+            const previewP1 = mergePhoneCheck?.valid ? mergePhoneCheck.formatted : (targetPhone.trim() || '—');
+            const previewP2 = mergePhone2Check?.valid ? mergePhone2Check.formatted : (targetPhone2.trim() || '—');
+            return (
+              <div className="bg-[#0F1521] border border-[#3B82F6]/35 rounded-lg p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#60A5FA]">
+                    Final Result Preview
+                  </span>
+                  <span className="text-[10px] font-mono text-[#94A3B8]">
+                    1 profile kept • {selectedGroups.length - 1} duplicate{selectedGroups.length - 1 === 1 ? '' : 's'} removed
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+                  <div className="truncate">
+                    <span className="text-[#64748B]">Name: </span>
+                    <span className="font-semibold text-[#F8FAFC]">{targetName.trim() || '—'}</span>
+                  </div>
+                  <div className="truncate">
+                    <span className="text-[#64748B]">Area: </span>
+                    <span className="text-[#CBD5E1]">{targetArea.trim() || '—'}</span>
+                  </div>
+                  <div className="truncate font-mono">
+                    <span className="text-[#64748B] font-sans">Phone 1: </span>
+                    <span className="text-[#CBD5E1]">{previewP1}</span>
+                  </div>
+                  <div className="truncate font-mono">
+                    <span className="text-[#64748B] font-sans">Phone 2: </span>
+                    <span className="text-[#CBD5E1]">{previewP2}</span>
+                  </div>
+                </div>
+                <div className="text-[10px] font-mono text-[#4ADE80]">
+                  Preserved after merge: {totalBills} {totalBills === 1 ? 'bill' : 'bills'} • {totalDues} {totalDues === 1 ? 'due entry' : 'due entries'}
+                </div>
+              </div>
+            );
+          })()}
+
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#1E293B]">
             <button
               type="button"
@@ -1841,11 +2216,17 @@ function MergeCustomersModalContent({
             </button>
             <button
               type="submit"
-              disabled={isMerging || !targetName.trim() || Boolean(mergePhoneCheck && !mergePhoneCheck.valid)}
+              disabled={
+                isMerging ||
+                !targetName.trim() ||
+                mergeSamePhones ||
+                Boolean(mergePhoneCheck && !mergePhoneCheck.valid) ||
+                Boolean(mergePhone2Check && !mergePhone2Check.valid)
+              }
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#3B82F6] hover:bg-[#2563EB] rounded-lg cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isMerging ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <GitMerge className="w-3.5 h-3.5" />}
-              <span>{isMerging ? 'Merging...' : 'Merge Customers'}</span>
+              <span>{isMerging ? 'Merging...' : 'Confirm & Merge'}</span>
             </button>
           </div>
         </form>
@@ -1871,6 +2252,356 @@ export const MergeCustomersModal = ({
       onClose={onClose}
       onConfirmMerge={onConfirmMerge}
       isMerging={isMerging}
+    />
+  );
+};
+
+function AutoMergePreviewModalContent({
+  clusters,
+  onClose,
+  onConfirmAutoMerge,
+  isAutoMerging
+}) {
+  const [excludedKeys, setExcludedKeys] = useState(() => new Set());
+  const [phoneEdits, setPhoneEdits] = useState({});
+
+  const updateClusterPhone = (nameKey, field, value) => {
+    setPhoneEdits((prev) => ({
+      ...prev,
+      [nameKey]: {
+        ...(prev[nameKey] || {}),
+        [field]: value
+      }
+    }));
+  };
+
+  const resolvedClusters = clusters.map((c) => {
+    const edits = phoneEdits[c.nameKey] || {};
+    const rawName = edits.nextName !== undefined ? edits.nextName : (c.name || '');
+    const rawP1 = edits.nextPhone !== undefined ? edits.nextPhone : (c.nextPhone || '');
+    const rawP2 = edits.nextPhone2 !== undefined ? edits.nextPhone2 : (c.nextPhone2 || '');
+
+    const trimmedName = rawName.trim();
+    const nameInvalid = !trimmedName;
+    const p1Check = rawP1.trim()
+      ? validateTextLkPhone(rawP1, { required: false })
+      : { valid: true, formatted: '', error: null };
+    const p2Check = rawP2.trim()
+      ? validateTextLkPhone(rawP2, { required: false })
+      : { valid: true, formatted: '', error: null };
+
+    const finalP1 = p1Check.valid ? p1Check.formatted : rawP1.trim();
+    const finalP2 = p2Check.valid ? p2Check.formatted : rawP2.trim();
+    const samePhones = Boolean(p1Check.valid && p2Check.valid && finalP1 && finalP2 && finalP1 === finalP2);
+    const hasError = nameInvalid || !p1Check.valid || !p2Check.valid || samePhones;
+    const nameChanged = trimmedName !== String(c.name || '').trim();
+    const phoneChanged =
+      String(finalP1 || '') !== String(c.existingPhone || '') ||
+      String(finalP2 || '') !== String(c.existingPhone2 || '');
+
+    return {
+      ...c,
+      rawName,
+      nameInvalid,
+      nextName: trimmedName,
+      nameChanged,
+      rawP1,
+      rawP2,
+      p1Check,
+      p2Check,
+      samePhones,
+      hasError,
+      nextPhone: finalP1,
+      nextPhone2: finalP2,
+      phoneChanged
+    };
+  });
+
+  const selectedClusters = resolvedClusters.filter((c) => !excludedKeys.has(c.nameKey));
+  const selectedHasErrors = selectedClusters.some((c) => c.hasError);
+  const allSelected = selectedClusters.length === clusters.length && clusters.length > 0;
+  const totalDuplicatesRemoved = selectedClusters.reduce((sum, c) => sum + (c.duplicateCount || 0), 0);
+  const totalPhonesAdded = selectedClusters.reduce((sum, c) => {
+    let added = 0;
+    if (c.nextPhone && c.nextPhone !== c.existingPhone) added += 1;
+    if (c.nextPhone2 && c.nextPhone2 !== c.existingPhone2) added += 1;
+    return sum + added;
+  }, 0);
+
+  const toggleCluster = (nameKey) => {
+    setExcludedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(nameKey)) next.delete(nameKey);
+      else next.add(nameKey);
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    if (allSelected) {
+      setExcludedKeys(new Set(clusters.map((c) => c.nameKey)));
+    } else {
+      setExcludedKeys(new Set());
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B0F17]/80 backdrop-blur-sm"
+      onClick={() => !isAutoMerging && onClose()}
+    >
+      <div
+        className="bg-[#141B2A] border border-[#1F2A3F] rounded-[12px] w-full max-w-2xl shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-5 py-4 bg-[#0F1521] border-b border-[#1E293B] flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/30 flex items-center justify-center text-[#60A5FA]">
+              <GitMerge className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-[#F8FAFC]">
+                Preview Auto Merge Result ({selectedClusters.length} / {clusters.length} Groups)
+              </h3>
+              <p className="text-xs text-[#94A3B8]">
+                Review, edit or clear result numbers before saving • +{totalPhonesAdded} phone{totalPhonesAdded === 1 ? '' : 's'}, -{totalDuplicatesRemoved} duplicate{totalDuplicatesRemoved === 1 ? '' : 's'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={isAutoMerging}
+            onClick={onClose}
+            className="text-[#94A3B8] hover:text-[#F8FAFC] p-1.5 rounded-lg hover:bg-[#1A2234] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3.5">
+          <div className="bg-[#22C55E]/10 border border-[#22C55E]/25 rounded-lg px-3 py-2 text-[11px] text-[#86EFAC] flex items-start gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#4ADE80]" />
+            <span>
+              Original customer names, areas, POS bills, repair jobs, and dues stay unchanged. You can edit or click &times; to clear any phone number below before submitting.
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between text-[11px] px-1">
+            <label className="inline-flex items-center gap-2 text-[#CBD5E1] font-medium cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={allSelected}
+                onChange={toggleAll}
+                className="rounded border-[#2A354D] text-[#3B82F6] focus:ring-[#3B82F6] bg-[#1A2234] cursor-pointer"
+              />
+              <span>Select all {clusters.length} groups</span>
+            </label>
+            <span className="font-mono text-[#94A3B8]">
+              {selectedClusters.length} ready to apply
+            </span>
+          </div>
+
+          <div className="max-h-80 overflow-y-auto custom-scrollbar space-y-2.5 pr-1">
+            {resolvedClusters.map((c) => {
+              const isChecked = !excludedKeys.has(c.nameKey);
+              const p1WasAdded = Boolean(c.nextPhone && c.nextPhone !== c.existingPhone);
+              const p2WasAdded = Boolean(c.nextPhone2 && c.nextPhone2 !== c.existingPhone2);
+
+              return (
+                <div
+                  key={c.nameKey}
+                  className={`bg-[#0F1521] border rounded-lg p-3 transition-colors ${
+                    isChecked
+                      ? c.hasError
+                        ? 'border-rose-500/60'
+                        : 'border-[#1E293B] hover:border-[#2A354D]'
+                      : 'border-[#1E293B]/60 opacity-55'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => toggleCluster(c.nameKey)}
+                      className="mt-0.5 rounded border-[#2A354D] text-[#3B82F6] focus:ring-[#3B82F6] bg-[#1A2234] cursor-pointer"
+                    />
+                    <div className="flex-1 min-w-0 space-y-2">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
+                          <input
+                            type="text"
+                            value={c.rawName}
+                            onChange={(e) => updateClusterPhone(c.nameKey, 'nextName', e.target.value)}
+                            placeholder="Customer name"
+                            className={`bg-[#141B2A] border rounded px-2 py-1 text-xs font-semibold outline-none min-w-[160px] flex-1 max-w-[260px] ${
+                              c.nameInvalid
+                                ? 'border-rose-500/70 text-rose-300'
+                                : c.nameChanged
+                                  ? 'border-[#3B82F6]/60 text-[#60A5FA]'
+                                  : 'border-[#1F2A3F] focus:border-[#3B82F6] text-[#F8FAFC]'
+                            }`}
+                          />
+                          {c.area && (
+                            <span className="text-[10px] text-[#94A3B8] font-mono">• {c.area}</span>
+                          )}
+                          {(c.billCount > 0 || c.dueCount > 0) && (
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#3B82F6]/15 text-[#60A5FA] border border-[#3B82F6]/30">
+                              {c.billCount} bills • {c.dueCount} dues kept
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30 shrink-0">
+                          Removes {c.duplicateCount} dup{c.duplicateCount === 1 ? '' : 's'}
+                        </span>
+                      </div>
+                      {c.nameInvalid && (
+                        <p className="text-[10px] text-rose-400">Customer name cannot be empty.</p>
+                      )}
+
+                      {/* Editable & Clearable Final Merge Result Card */}
+                      <div className="bg-[#141B2A] border border-[#1F2A3F] rounded-md px-3 py-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px]">
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-[10px] uppercase tracking-wider text-[#64748B] font-semibold">
+                              Result Phone 1
+                            </span>
+                            {p1WasAdded && (
+                              <span className="px-1.5 py-0.2 rounded bg-[#22C55E]/15 text-[#4ADE80] border border-[#22C55E]/30 text-[9px] font-mono">
+                                Added
+                              </span>
+                            )}
+                          </div>
+                          <div className="relative">
+                            <input
+                              type="text"
+                              value={c.rawP1}
+                              onChange={(e) => updateClusterPhone(c.nameKey, 'nextPhone', e.target.value)}
+                              placeholder="No phone (cleared)"
+                              className={`w-full bg-[#1A2234] border rounded px-2 py-1 pr-6 text-xs font-mono outline-none ${
+                                !c.p1Check.valid
+                                  ? 'border-rose-500/70 text-rose-300'
+                                  : p1WasAdded
+                                    ? 'border-[#22C55E]/40 text-[#4ADE80]'
+                                    : 'border-[#2A354D] text-[#CBD5E1]'
+                              }`}
+                            />
+                            {c.rawP1.trim() && (
+                              <button
+                                type="button"
+                                onClick={() => updateClusterPhone(c.nameKey, 'nextPhone', '')}
+                                title="Clear Result Phone 1"
+                                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-rose-400 cursor-pointer"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                          {!c.p1Check.valid && (
+                            <p className="text-[10px] text-rose-400 mt-0.5">{c.p1Check.error}</p>
+                          )}
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-[10px] uppercase tracking-wider text-[#64748B] font-semibold">
+                              Result Phone 2
+                            </span>
+                            {p2WasAdded && (
+                              <span className="px-1.5 py-0.2 rounded bg-[#22C55E]/15 text-[#4ADE80] border border-[#22C55E]/30 text-[9px] font-mono">
+                                Added
+                              </span>
+                            )}
+                          </div>
+                          <div className="relative">
+                            <input
+                              type="text"
+                              value={c.rawP2}
+                              onChange={(e) => updateClusterPhone(c.nameKey, 'nextPhone2', e.target.value)}
+                              placeholder="No phone 2"
+                              className={`w-full bg-[#1A2234] border rounded px-2 py-1 pr-6 text-xs font-mono outline-none ${
+                                !c.p2Check.valid || c.samePhones
+                                  ? 'border-rose-500/70 text-rose-300'
+                                  : p2WasAdded
+                                    ? 'border-[#22C55E]/40 text-[#4ADE80]'
+                                    : 'border-[#2A354D] text-[#CBD5E1]'
+                              }`}
+                            />
+                            {c.rawP2.trim() && (
+                              <button
+                                type="button"
+                                onClick={() => updateClusterPhone(c.nameKey, 'nextPhone2', '')}
+                                title="Clear Result Phone 2"
+                                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-rose-400 cursor-pointer"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                          {(!c.p2Check.valid || c.samePhones) && (
+                            <p className="text-[10px] text-rose-400 mt-0.5">
+                              {c.samePhones ? 'Cannot match Phone 1' : c.p2Check.error}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {c.unplacedPhones?.length > 0 && (
+                        <div className="text-[10px] font-mono text-amber-300/90">
+                          Note: Extra number(s) beyond 2 phone slots skipped: {c.unplacedPhones.join(', ')}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#1E293B]">
+            <button
+              type="button"
+              disabled={isAutoMerging}
+              onClick={onClose}
+              className="px-3.5 py-2 text-xs font-medium text-[#CBD5E1] bg-[#1A2234] hover:bg-[#232D44] border border-[#2A354D] rounded-lg cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={isAutoMerging || selectedClusters.length === 0 || selectedHasErrors}
+              onClick={() => onConfirmAutoMerge(selectedClusters)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#3B82F6] hover:bg-[#2563EB] rounded-lg cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isAutoMerging ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <GitMerge className="w-3.5 h-3.5" />}
+              <span>
+                {isAutoMerging
+                  ? 'Applying Merge...'
+                  : `Confirm & Merge ${selectedClusters.length} Group${selectedClusters.length === 1 ? '' : 's'}`}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Confirmation & pre-submit result preview modal for Auto Merge of same-name duplicates. */
+export const AutoMergePreviewModal = ({
+  isOpen,
+  clusters = [],
+  onClose,
+  onConfirmAutoMerge,
+  isAutoMerging
+}) => {
+  if (!isOpen || clusters.length === 0) return null;
+  const modalKey = clusters.map((c) => c.nameKey).join('|');
+  return (
+    <AutoMergePreviewModalContent
+      key={modalKey}
+      clusters={clusters}
+      onClose={onClose}
+      onConfirmAutoMerge={onConfirmAutoMerge}
+      isAutoMerging={isAutoMerging}
     />
   );
 };

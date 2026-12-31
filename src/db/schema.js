@@ -17,6 +17,7 @@ export const customers = pgTable('customers', {
   id: uuid('id').defaultRandom().primaryKey(),
   name: text('name').notNull(),
   phone: text('phone').default(''),
+  phone2: text('phone_2').default(''),
   area: text('area').default(''),
   mostVisited: boolean('most_visited').default(false).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()

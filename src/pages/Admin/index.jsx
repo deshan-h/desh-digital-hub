@@ -33,6 +33,7 @@ const ItemsManager = lazy(() => import('./ItemsManager'));
 const Reports = lazy(() => import('./Reports'));
 const Settings = lazy(() => import('./Settings'));
 const Inquiries = lazy(() => import('./Inquiries'));
+const SmsHub = lazy(() => import('./SmsHub'));
 
 
 
@@ -707,12 +708,31 @@ export default function Admin() {
               totalPendingDues={totalPendingDues}
             />
           )}
-          {activeTab === 'customers' && <Customers isAdmin={isAdmin} salesHistory={salesHistory} />}
+          {activeTab === 'customers' && (
+            <Customers
+              isAdmin={isAdmin}
+              salesHistory={salesHistory}
+              onDataChanged={async () => {
+                await Promise.all([
+                  fetchSales({ force: true }),
+                  fetchCustomerDues(),
+                  fetchCustomersList()
+                ]);
+              }}
+            />
+          )}
           {activeTab === 'expenses' && <Expenses isAdmin={isAdmin} />}
           {activeTab === 'history' && <History salesHistory={salesHistory} fetchSales={fetchSales} handleDeleteSale={handleDeleteSale} user={user} posCategories={posCategories} isAdmin={isAdmin} customersList={customersList} setActiveTab={setActiveTab} />}
           {activeTab === 'repairs' && <Repairs user={user} fetchSales={fetchSales} isAdmin={isAdmin} />}
           {activeTab === 'items' && <ItemsManager posCategories={posCategories} fetchCategories={fetchCategories} />}
           {activeTab === 'inquiries' && <Inquiries />}
+          {activeTab === 'sms' && (
+            <SmsHub
+              customersList={customersList}
+              salesHistory={salesHistory}
+              setActiveTab={setActiveTab}
+            />
+          )}
           {activeTab === 'reports' && <Reports salesHistory={salesHistory} customersList={customersList} isAdmin={isAdmin} setActiveTab={setActiveTab} />}
           {activeTab === 'settings' && <Settings isAdmin={isAdmin} posCategories={posCategories} fetchCategories={fetchCategories} />}
         </Suspense>

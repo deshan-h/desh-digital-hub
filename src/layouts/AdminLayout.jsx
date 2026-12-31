@@ -30,12 +30,17 @@ import {
   Gem,
   X,
   ExternalLink,
-  MoreVertical
+  MoreVertical,
+  Send
 } from 'lucide-react';
 import CalculatorDropdown from '../components/common/CalculatorDropdown';
 import WhatsAppIcon from '../components/common/WhatsAppIcon';
 const SendSmsBillModal = lazy(() => import('../components/common/SendSmsBillModal'));
-import { buildDueReminderSms, validateTextLkPhone } from '../services/smsService';
+import {
+  buildDueReminderSms,
+  buildPendingOrderReadySms,
+  validateTextLkPhone
+} from '../services/smsService';
 import { Button } from '../components/ui';
 import { pendingOrderService, settingsService, customerService } from '../services/supabaseService';
 import { readStoredAppearance, applyAppearanceTheme } from '../utils/appearanceTheme';
@@ -85,6 +90,8 @@ export default function AdminLayout({
   const [isReportsOpen, setIsReportsOpen] = useState(() => activeTab === 'history' || activeTab === 'reports');
   const [isCustomersOpen, setIsCustomersOpen] = useState(() => activeTab === 'customers');
   const [customerSubView, setCustomerSubView] = useState('dues'); // 'dues' | 'all'
+  const [isSmsOpen, setIsSmsOpen] = useState(() => activeTab === 'sms');
+  const [smsSubView, setSmsSubView] = useState('bulk'); // 'bulk' | 'templates' | 'logs'
 
   const dropdownRef = useRef(null);
   const calculatorRef = useRef(null);
@@ -175,13 +182,64 @@ export default function AdminLayout({
     const syncCustomerView = (e) => {
       if (e?.detail?.tab) setCustomerSubView(e.detail.tab);
     };
+    const syncSmsView = (e) => {
+      if (e?.detail?.tab) setSmsSubView(e.detail.tab);
+    };
     window.addEventListener('repairs-view-sync', syncRepairView);
     window.addEventListener('customers-view-sync', syncCustomerView);
+    window.addEventListener('sms-view-sync', syncSmsView);
     return () => {
       window.removeEventListener('repairs-view-sync', syncRepairView);
       window.removeEventListener('customers-view-sync', syncCustomerView);
+      window.removeEventListener('sms-view-sync', syncSmsView);
     };
   }, []);
+
+  const openPendingOrderReadySms = (order) => {
+    const pendingCustName = (order?.customerName || order?.note || 'Valued Customer').trim();
+    const matchedPhone =
+      order?.phone ||
+      customersList.find(
+        (c) =>
+          (order?.customerId && c.id === order.customerId) ||
+          (c.name && c.name.trim().toLowerCase() === pendingCustName.toLowerCase())
+      )?.phone ||
+      '';
+    const orderItems = order?.items || order?.cartItems || [];
+    const totalAmt = Number(order?.totalAmount || order?.total_amount || 0);
+
+    setIsPendingSalesOpen(false);
+    setIsNotificationsOpen(false);
+    setSmsTodaySale({
+      sale: {
+        id: order?.id,
+        timestamp: order?.timestamp || order?.createdAt || new Date(),
+        customerId: order?.customerId || null,
+        customerName: pendingCustName,
+        customerPhone: matchedPhone,
+        cartItems: orderItems,
+        discount: Number(order?.discount || 0),
+        amount: totalAmt,
+        grandTotal: totalAmt,
+        advancePaid: 0,
+        balanceDue: totalAmt,
+        paymentStatus: 'PAYMENT PENDING',
+        paymentMethod: 'Pending Sale',
+        isCredit: true
+      },
+      phone: matchedPhone,
+      presetMessage: buildPendingOrderReadySms({
+        customerName: pendingCustName,
+        items: orderItems,
+        total: totalAmt
+      }),
+      modalTitle: 'Send Order Ready SMS',
+      modalSubtitle: `${pendingCustName} • Total: Rs. ${totalAmt.toLocaleString()}`,
+      messageLabel: 'Order Ready Message',
+      submitLabel: !matchedPhone ? 'Save & Send SMS' : 'Send Ready SMS',
+      options: {}
+    });
+  };
 
   const handleHardRefresh = async () => {
     if ('caches' in window) {
@@ -209,6 +267,9 @@ export default function AdminLayout({
     if (activeTab === 'customers' && !isCustomersOpen) {
       setIsCustomersOpen(true);
     }
+    if (activeTab === 'sms' && !isSmsOpen) {
+      setIsSmsOpen(true);
+    }
   }
 
   const navigateToRepairView = (view) => {
@@ -232,6 +293,21 @@ export default function AdminLayout({
     setIsCustomersOpen(true);
     setTimeout(() => {
       window.dispatchEvent(new CustomEvent('customers-navigate', { detail: { tab } }));
+    }, 30);
+    if (window.innerWidth < 640) setIsSidebarOpen(false);
+  };
+
+  const navigateToSmsView = (tab) => {
+    try {
+      sessionStorage.setItem('desh_pending_sms_tab', tab);
+    } catch {
+      // Ignore storage errors
+    }
+    setSmsSubView(tab);
+    setActiveTab('sms');
+    setIsSmsOpen(true);
+    setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('sms-navigate', { detail: { tab } }));
     }, 30);
     if (window.innerWidth < 640) setIsSidebarOpen(false);
   };
@@ -314,7 +390,41 @@ export default function AdminLayout({
       ]
     },
     { id: 'expenses', label: 'Expenses', icon: Wallet },
-    { id: 'inquiries', label: 'Messages', icon: MessageSquare }
+    { id: 'inquiries', label: 'Messages', icon: MessageSquare },
+    {
+      id: 'sms',
+      label: 'SMS',
+      shortLabel: 'SMS',
+      icon: Send,
+      hasSubNav: true,
+      isOpen: isSmsOpen,
+      onToggle: () => {
+        setIsSmsOpen((prev) => !prev);
+        if (activeTab !== 'sms') {
+          navigateToSmsView(smsSubView || 'bulk');
+        }
+      },
+      subItems: [
+        {
+          id: 'sms:bulk',
+          label: 'Bulk SMS',
+          isActive: activeTab === 'sms' && smsSubView === 'bulk',
+          onClick: () => navigateToSmsView('bulk')
+        },
+        {
+          id: 'sms:templates',
+          label: 'SMS Templates',
+          isActive: activeTab === 'sms' && smsSubView === 'templates',
+          onClick: () => navigateToSmsView('templates')
+        },
+        {
+          id: 'sms:logs',
+          label: 'Recent SMS Logs',
+          isActive: activeTab === 'sms' && smsSubView === 'logs',
+          onClick: () => navigateToSmsView('logs')
+        }
+      ]
+    }
   ];
 
   const getBreadcrumbs = () => {
@@ -343,6 +453,16 @@ export default function AdminLayout({
         return { section: 'Accounting', page: 'Expenses' };
       case 'inquiries':
         return { section: 'Support', page: 'Messages' };
+      case 'sms':
+        return {
+          section: 'SMS Hub',
+          page:
+            smsSubView === 'templates'
+              ? 'SMS Templates'
+              : smsSubView === 'logs'
+                ? 'Recent SMS Logs'
+                : 'Bulk SMS'
+        };
       case 'settings':
         return { section: 'Configuration', page: 'Settings' };
       default:
@@ -365,6 +485,9 @@ export default function AdminLayout({
     { label: 'Customer Directory', category: 'Customers', action: () => navigateToCustomerView('all') },
     { label: 'Shop Expenses', category: 'Optional', action: () => handleSelectNav('expenses') },
     { label: 'Messages & Inquiries', category: 'Optional', action: () => handleSelectNav('inquiries') },
+    { label: 'Bulk SMS & Wishes', category: 'SMS', action: () => navigateToSmsView('bulk') },
+    { label: 'SMS Templates', category: 'SMS', action: () => navigateToSmsView('templates') },
+    { label: 'Recent SMS Logs', category: 'SMS', action: () => navigateToSmsView('logs') },
     { label: 'System Settings', category: 'Optional', action: () => handleSelectNav('settings') }
   ].filter(r => !quickJumpQuery.trim() || r.label.toLowerCase().includes(quickJumpQuery.toLowerCase()));
 
@@ -850,15 +973,6 @@ export default function AdminLayout({
                       </div>
                       <div className="max-h-72 overflow-y-auto custom-scrollbar divide-y divide-[#1F2A3F] p-1">
                         {pendingOrders.map((order, idx) => {
-                          const pendingCustName = (order.customerName || order.note || 'Valued Customer').trim();
-                          const matchedPhone =
-                            order.phone ||
-                            customersList.find(
-                              (c) =>
-                                (order.customerId && c.id === order.customerId) ||
-                                (c.name && c.name.trim().toLowerCase() === pendingCustName.toLowerCase())
-                            )?.phone ||
-                            '';
                           const totalAmt = Number(order.totalAmount || order.total_amount || 0);
 
                           return (
@@ -881,30 +995,10 @@ export default function AdminLayout({
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setIsPendingSalesOpen(false);
-                                  setSmsTodaySale({
-                                    sale: {
-                                      id: order.id,
-                                      timestamp: order.timestamp || order.createdAt || new Date(),
-                                      customerId: order.customerId || null,
-                                      customerName: pendingCustName,
-                                      customerPhone: matchedPhone,
-                                      cartItems: order.items || order.cartItems || [],
-                                      discount: Number(order.discount || 0),
-                                      amount: totalAmt,
-                                      grandTotal: totalAmt,
-                                      advancePaid: 0,
-                                      balanceDue: totalAmt,
-                                      paymentStatus: 'PAYMENT PENDING',
-                                      paymentMethod: 'Pending Sale',
-                                      isCredit: true
-                                    },
-                                    phone: matchedPhone,
-                                    options: {}
-                                  });
+                                  openPendingOrderReadySms(order);
                                 }}
-                                title="Send Pending Bill via SMS"
-                                aria-label="Send Pending Bill via SMS"
+                                title="Send Order Ready SMS"
+                                aria-label="Send Order Ready SMS"
                                 className="p-1.5 rounded-md bg-[#3B82F6]/15 hover:bg-[#3B82F6]/25 border border-[#3B82F6]/35 text-[#60A5FA] transition-colors cursor-pointer shrink-0 flex items-center justify-center"
                               >
                                 <MessageSquare className="w-3.5 h-3.5" />
@@ -1294,24 +1388,42 @@ export default function AdminLayout({
                             <span>Pending Sales</span>
                             <span>{visiblePendingNotifications.length}</span>
                           </div>
-                          {visiblePendingNotifications.slice(0, 5).map((order, idx) => (
-                            <div
-                              key={order.id || idx}
-                              onClick={() => {
-                                setShowPendingOrdersModal(true);
-                                setIsNotificationsOpen(false);
-                              }}
-                              className="p-3 px-4 hover:bg-[#1A2234] transition-colors cursor-pointer flex items-center justify-between"
-                            >
-                              <div>
-                                <div className="font-semibold text-xs text-[#F8FAFC]">{order.customerName || 'Customer Sale'}</div>
-                                <div className="text-[10px] text-[#64748B] mt-0.5">{(order.items || order.cartItems || []).length} items pending</div>
+                          {visiblePendingNotifications.slice(0, 5).map((order, idx) => {
+                            const pendingCustName = (order.customerName || order.note || 'Customer Sale').trim();
+                            const orderItems = order.items || order.cartItems || [];
+                            const totalAmt = Number(order.totalAmount || order.total_amount || 0);
+
+                            return (
+                              <div
+                                key={order.id || idx}
+                                onClick={() => {
+                                  setShowPendingOrdersModal(true);
+                                  setIsNotificationsOpen(false);
+                                }}
+                                className="p-3 px-4 hover:bg-[#1A2234] transition-colors cursor-pointer flex items-center justify-between gap-2"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-semibold text-xs text-[#F8FAFC] truncate">{pendingCustName}</div>
+                                  <div className="text-[10px] text-[#64748B] mt-0.5">{orderItems.length} items pending</div>
+                                </div>
+                                <span className="font-mono font-semibold text-xs text-amber-400 tabular-nums shrink-0">
+                                  Rs {totalAmt.toFixed(2)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openPendingOrderReadySms(order);
+                                  }}
+                                  title="Send Order Ready SMS"
+                                  aria-label="Send Order Ready SMS"
+                                  className="p-1.5 rounded-md bg-[#3B82F6]/15 hover:bg-[#3B82F6]/25 border border-[#3B82F6]/35 text-[#60A5FA] transition-colors cursor-pointer shrink-0 flex items-center justify-center"
+                                >
+                                  <MessageSquare className="w-3.5 h-3.5" />
+                                </button>
                               </div>
-                              <span className="font-mono font-semibold text-xs text-amber-400 tabular-nums">
-                                Rs {Number(order.totalAmount || order.total_amount || 0).toFixed(2)}
-                              </span>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
 
@@ -1693,7 +1805,11 @@ export default function AdminLayout({
             invoiceData={smsTodaySale.sale}
             options={smsTodaySale.options}
             initialPhone={smsTodaySale.phone || ''}
-            submitLabel={!smsTodaySale.phone ? 'Save & Send SMS' : 'Send SMS'}
+            presetMessage={smsTodaySale.presetMessage ?? null}
+            modalTitle={smsTodaySale.modalTitle || ''}
+            modalSubtitle={smsTodaySale.modalSubtitle || ''}
+            messageLabel={smsTodaySale.messageLabel || ''}
+            submitLabel={smsTodaySale.submitLabel || (!smsTodaySale.phone ? 'Save & Send SMS' : 'Send SMS')}
             onSent={async (res, usedPhone) => {
               const sale = smsTodaySale.sale;
               const normalizedPhone = res?.recipient || validateTextLkPhone(usedPhone).formatted || usedPhone;

@@ -14,7 +14,13 @@ export const DEFAULT_SMS_TEMPLATES = {
   inquiryReply:
     'Hi {{customerName}}, thank you for contacting {{shopName}} regarding your inquiry for {{service}}. How can we assist you today? Tel: {{shopPhone}}',
   customerFollowUp:
-    'Hello {{customerName}}, thank you for choosing {{shopName}}! How can we assist you today? Tel: {{shopPhone}}'
+    'Hello {{customerName}}, thank you for choosing {{shopName}}! How can we assist you today? Tel: {{shopPhone}}',
+  pendingOrderReady:
+    '{{shopName}} - Order Ready\nHi {{customerName}}, your order ({{items}}) is ready for collection!\nTotal: Rs {{total}}\nThank you! Tel: {{shopPhone}}',
+  newYearWishes:
+    'Happy New Year {{year}} from {{shopName}}! Wishing you & your family joy, health & success. Visit us for all PC & Digital needs. Tel: {{shopPhone}}',
+  promoOffer:
+    'Special Offer at {{shopName}}! Exclusive deals on Laptop Repairs, SSD/RAM Upgrades & Digital Services this week. Call {{shopPhone}}.'
 };
 
 export const SMS_TEMPLATE_FIELDS = [
@@ -109,6 +115,42 @@ export const SMS_TEMPLATE_FIELDS = [
     sampleVars: {
       shopName: 'DESH Digital Hub',
       customerName: 'Kavindu Silva',
+      shopPhone: '071 998 9000'
+    }
+  },
+  {
+    key: 'pendingOrderReady',
+    label: 'Pending Order Ready SMS',
+    area: 'Navbar Pending Orders • Ready for Collection Alert',
+    variables: ['shopName', 'customerName', 'items', 'total', 'shopPhone'],
+    sampleVars: {
+      shopName: 'DESH Digital Hub',
+      customerName: 'Kasun Perera',
+      items: 'CV Typing & Color Print x2',
+      total: '1,200',
+      shopPhone: '071 998 9000'
+    }
+  },
+  {
+    key: 'newYearWishes',
+    label: 'New Year Wishes (Bulk SMS)',
+    area: 'SMS Center • Bulk Promotional & Wishes Campaigns',
+    variables: ['shopName', 'year', 'customerName', 'shopPhone'],
+    sampleVars: {
+      shopName: 'DESH Digital Hub',
+      year: String(new Date().getMonth() === 11 ? new Date().getFullYear() + 1 : new Date().getFullYear()),
+      customerName: 'Kasun Perera',
+      shopPhone: '071 998 9000'
+    }
+  },
+  {
+    key: 'promoOffer',
+    label: 'Promotional Offer (Bulk SMS)',
+    area: 'SMS Center • Bulk Promotional Campaigns',
+    variables: ['shopName', 'customerName', 'shopPhone'],
+    sampleVars: {
+      shopName: 'DESH Digital Hub',
+      customerName: 'Kasun Perera',
       shopPhone: '071 998 9000'
     }
   }
@@ -359,18 +401,20 @@ export function getPhoneCompareKey(phone = '') {
 }
 
 /**
- * Check a customer list for duplicate name (case-insensitive) or duplicate normalized phone number.
+ * Check a customer list for duplicate name (case-insensitive) or duplicate normalized phone / phone2 number.
  */
 export function findDuplicateCustomer(
   customers = [],
-  { name = '', phone = '', excludeId = null, excludeNameKey = null } = {}
+  { name = '', phone = '', phone2 = '', excludeId = null, excludeNameKey = null } = {}
 ) {
   const cleanName = String(name || '').trim().toLowerCase();
   const phoneKey = getPhoneCompareKey(phone);
+  const phone2Key = getPhoneCompareKey(phone2);
   const skipNameKey = excludeNameKey ? String(excludeNameKey).trim().toLowerCase() : null;
 
   let duplicateNameCustomer = null;
   let duplicatePhoneCustomer = null;
+  let duplicatePhone2Customer = null;
 
   for (const c of customers || []) {
     if (!c) continue;
@@ -382,17 +426,24 @@ export function findDuplicateCustomer(
       duplicateNameCustomer = c;
     }
 
-    if (phoneKey) {
-      const cPhoneKey = getPhoneCompareKey(c.phone);
-      if (cPhoneKey && cPhoneKey === phoneKey && !duplicatePhoneCustomer) {
-        duplicatePhoneCustomer = c;
-      }
+    const cKeys = [getPhoneCompareKey(c.phone), getPhoneCompareKey(c.phone2)].filter(Boolean);
+    if (phoneKey && cKeys.includes(phoneKey) && !duplicatePhoneCustomer) {
+      duplicatePhoneCustomer = c;
+    }
+    if (phone2Key && cKeys.includes(phone2Key) && !duplicatePhone2Customer) {
+      duplicatePhone2Customer = c;
     }
 
-    if (duplicateNameCustomer && duplicatePhoneCustomer) break;
+    if (
+      duplicateNameCustomer &&
+      (!phoneKey || duplicatePhoneCustomer) &&
+      (!phone2Key || duplicatePhone2Customer)
+    ) {
+      break;
+    }
   }
 
-  return { duplicateNameCustomer, duplicatePhoneCustomer };
+  return { duplicateNameCustomer, duplicatePhoneCustomer, duplicatePhone2Customer };
 }
 
 /**
@@ -588,6 +639,171 @@ export function buildCustomerFollowUpSms(customerName) {
     shopPhone,
     customerName: (customerName || 'Customer').trim()
   });
+}
+
+/**
+ * Build SMS notification telling the customer their pending order is ready for collection.
+ */
+export function buildPendingOrderReadySms({ customerName, items = [], total = 0 } = {}) {
+  const shopName = SHOP_DETAILS?.name || 'DESH Digital Hub';
+  const shopPhone = SHOP_DETAILS?.phone || '071 998 9000';
+  const rawName = (customerName || '').trim();
+  const cleanName =
+    rawName && rawName !== 'Walk-in' && rawName !== 'Valued Customer' && rawName !== 'Held Sale'
+      ? rawName
+      : 'Valued Customer';
+
+  const list = Array.isArray(items) ? items : [];
+  const itemParts = list.slice(0, 2).map((item) => {
+    const label = String(item?.name || item?.service || item?.description || 'Item').trim();
+    const shortLabel = label.length > 22 ? `${label.slice(0, 20)}..` : label;
+    const qty = Number(item?.qty || item?.quantity || 1);
+    return qty > 1 ? `${shortLabel} x${qty}` : shortLabel;
+  });
+  if (list.length > 2) {
+    itemParts.push(`+${list.length - 2} more`);
+  }
+
+  const template = getSmsTemplates().pendingOrderReady || DEFAULT_SMS_TEMPLATES.pendingOrderReady;
+  return renderSmsTemplate(template, {
+    shopName,
+    shopPhone,
+    customerName: cleanName,
+    items: itemParts.join(', ') || 'your items',
+    total: fmtCurrency(total)
+  });
+}
+
+/**
+ * Build a Bulk SMS campaign message (e.g. `newYearWishes`, `promoOffer`, `customerFollowUp`).
+ * Leaves `{{customerName}}` intact if `keepNamePlaceholder` is true for per-recipient personalization.
+ */
+export function buildBulkCampaignSms(
+  templateKey = 'newYearWishes',
+  { customerName = '', keepNamePlaceholder = false, year = '' } = {}
+) {
+  const shopName = SHOP_DETAILS?.name || 'DESH Digital Hub';
+  const shopPhone = SHOP_DETAILS?.phone || '071 998 9000';
+  const defaultYear = String(
+    new Date().getMonth() === 11 ? new Date().getFullYear() + 1 : new Date().getFullYear()
+  );
+  const template = getSmsTemplates()[templateKey] || DEFAULT_SMS_TEMPLATES[templateKey] || '';
+
+  return renderSmsTemplate(template, {
+    shopName,
+    shopPhone,
+    year: String(year || defaultYear),
+    customerName: keepNamePlaceholder
+      ? '{{customerName}}'
+      : ((customerName || '').trim() || 'Valued Customer')
+  });
+}
+
+/**
+ * Send a bulk SMS campaign to a list of `{ name, phone }` recipients.
+ * Sends personalized messages individually when `{{customerName}}` is present,
+ * or batches up to 50 comma-separated numbers per Text.lk request otherwise.
+ */
+export async function sendBulkSms({
+  contacts = [],
+  message = '',
+  scheduleTime = '',
+  onProgress = null
+} = {}) {
+  const shopName = SHOP_DETAILS?.name || 'DESH Digital Hub';
+  const shopPhone = SHOP_DETAILS?.phone || '071 998 9000';
+  const defaultYear = String(
+    new Date().getMonth() === 11 ? new Date().getFullYear() + 1 : new Date().getFullYear()
+  );
+  const cleanTemplate = String(message || '').trim();
+  if (!cleanTemplate) {
+    throw new Error('Campaign message cannot be empty.');
+  }
+
+  // Deduplicate valid recipients by normalized Text.lk phone number
+  const seenPhones = new Set();
+  const validTargets = [];
+  for (const contact of contacts || []) {
+    const check = validateTextLkPhone(contact?.phone || '', { required: true });
+    if (!check.valid) continue;
+    const key = getPhoneCompareKey(check.formatted) || check.formatted;
+    if (seenPhones.has(key)) continue;
+    seenPhones.add(key);
+    validTargets.push({
+      name: String(contact?.name || '').trim() || 'Valued Customer',
+      phone: check.formatted
+    });
+  }
+
+  if (validTargets.length === 0) {
+    throw new Error('No valid Text.lk recipient phone numbers selected.');
+  }
+
+  const hasPerCustomerVar = /\{\{\s*customerName\s*\}\}/i.test(cleanTemplate);
+  let sentCount = 0;
+  let failedCount = 0;
+  const errors = [];
+
+  if (hasPerCustomerVar) {
+    for (let i = 0; i < validTargets.length; i += 1) {
+      const target = validTargets[i];
+      const rendered = renderSmsTemplate(cleanTemplate, {
+        shopName,
+        shopPhone,
+        year: defaultYear,
+        customerName: target.name
+      });
+      try {
+        await sendSms({
+          recipient: target.phone,
+          message: rendered,
+          scheduleTime
+        });
+        sentCount += 1;
+      } catch (err) {
+        failedCount += 1;
+        errors.push(`${target.name} (${target.phone}): ${err?.message || 'Send failed'}`);
+      }
+      if (onProgress) {
+        onProgress({ completed: i + 1, total: validTargets.length, sentCount, failedCount });
+      }
+    }
+  } else {
+    const renderedStatic = renderSmsTemplate(cleanTemplate, {
+      shopName,
+      shopPhone,
+      year: defaultYear,
+      customerName: 'Valued Customer'
+    });
+    const BATCH_SIZE = 50;
+    let processed = 0;
+    for (let i = 0; i < validTargets.length; i += BATCH_SIZE) {
+      const batch = validTargets.slice(i, i + BATCH_SIZE);
+      const joinedRecipients = batch.map((b) => b.phone).join(',');
+      try {
+        await sendSms({
+          recipient: joinedRecipients,
+          message: renderedStatic,
+          scheduleTime
+        });
+        sentCount += batch.length;
+      } catch (err) {
+        failedCount += batch.length;
+        errors.push(`Batch ${Math.floor(i / BATCH_SIZE) + 1}: ${err?.message || 'Send failed'}`);
+      }
+      processed += batch.length;
+      if (onProgress) {
+        onProgress({ completed: processed, total: validTargets.length, sentCount, failedCount });
+      }
+    }
+  }
+
+  return {
+    totalTargets: validTargets.length,
+    sentCount,
+    failedCount,
+    errors
+  };
 }
 
 /**

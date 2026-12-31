@@ -6,7 +6,8 @@ import {
   buildCustomerFollowUpSms,
   formatLkRecipient,
   validateTextLkPhone,
-  findDuplicateCustomer
+  findDuplicateCustomer,
+  getPhoneCompareKey
 } from '../../services/smsService';
 import { notify } from '../../utils/toast';
 import DeleteConfirmModal from '../../components/DeleteConfirmModal';
@@ -21,12 +22,13 @@ import {
   CustomersTable,
   CustomerHistoryModal,
   CustomerPhoneModal,
-  MergeCustomersModal
+  MergeCustomersModal,
+  AutoMergePreviewModal
 } from './CustomersComponents';
 
 const ITEMS_PER_PAGE = 20;
 
-export default function Customers({ isAdmin, salesHistory: propSalesHistory = null }) {
+export default function Customers({ isAdmin, salesHistory: propSalesHistory = null, onDataChanged = null }) {
   const [records, setRecords] = useState([]);
   const [directoryRecords, setDirectoryRecords] = useState([]);
   const [fallbackSalesHistory, setFallbackSalesHistory] = useState([]);
@@ -50,6 +52,7 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
   const [searchCustomer, setSearchCustomer] = useState('');
   const [searchArea, setSearchArea] = useState('');
   const [searchPhone, setSearchPhone] = useState('');
+  const [showDuplicatesOnly, setShowDuplicatesOnly] = useState(false);
   const [duesStatusFilter, setDuesStatusFilter] = useState('ALL'); // 'ALL', 'PENDING', 'ADVANCE', 'SETTLED'
   const [sortBy, setSortBy] = useState(() => (activeCustomersTab === 'all' ? 'name-asc' : 'due-desc')); // 'due-desc', 'advance-desc', 'name-asc', 'fav-desc'
 
@@ -113,6 +116,7 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
   // Form State
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [phone2, setPhone2] = useState('');
   const [area, setArea] = useState('');
   const [amount, setAmount] = useState('');
   const [status, setStatus] = useState('Pending');
@@ -135,6 +139,8 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
   const [selectedKeys, setSelectedKeys] = useState(() => new Set());
   const [isMergeModalOpen, setIsMergeModalOpen] = useState(false);
   const [isMerging, setIsMerging] = useState(false);
+  const [isAutoMergeModalOpen, setIsAutoMergeModalOpen] = useState(false);
+  const [isAutoMerging, setIsAutoMerging] = useState(false);
   const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false);
 
   const loadRecordsData = useCallback(async ({ force = false } = {}) => {
@@ -202,11 +208,24 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
       return;
     }
 
-    const { duplicateNameCustomer, duplicatePhoneCustomer } = findDuplicateCustomer(
+    const phone2Check = phone2.trim()
+      ? validateTextLkPhone(phone2, { required: false })
+      : { valid: true, formatted: '', error: null };
+    if (!phone2Check.valid) {
+      notify.error(phone2Check.error || 'Please enter a valid Text.lk secondary phone number.');
+      return;
+    }
+    if (phone2Check.formatted && phone2Check.formatted === phoneCheck.formatted) {
+      notify.error('Phone Number 1 and Phone Number 2 cannot be the same.');
+      return;
+    }
+
+    const { duplicateNameCustomer, duplicatePhoneCustomer, duplicatePhone2Customer } = findDuplicateCustomer(
       [...(directoryRecords || []), ...(records || [])],
       {
         name: activeCustomersTab === 'all' ? trimmedName : '',
         phone: phoneCheck.formatted,
+        phone2: phone2Check.formatted,
         excludeNameKey: activeCustomersTab === 'dues' ? trimmedName : null
       }
     );
@@ -219,6 +238,10 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
       notify.error(`Phone number ${phoneCheck.formatted} is already registered to "${duplicatePhoneCustomer.name}".`);
       return;
     }
+    if (duplicatePhone2Customer) {
+      notify.error(`Phone number 2 (${phone2Check.formatted}) is already registered to "${duplicatePhone2Customer.name}".`);
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -227,6 +250,7 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
         const created = await customerService.createCustomer({
           name: trimmedName,
           phone: phoneCheck.formatted,
+          phone2: phone2Check.formatted,
           area: area.trim()
         });
         custId = created?.id || null;
@@ -236,6 +260,9 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
           phoneCheck.formatted,
           area.trim()
         );
+        if (custId && phone2Check.formatted) {
+          await customerService.updateCustomer(custId, { phone2: phone2Check.formatted });
+        }
       }
 
       if (amount && Number(amount) > 0) {
@@ -253,6 +280,7 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
       notify.success('Record added successfully!');
       setName('');
       setPhone('');
+      setPhone2('');
       setArea('');
       setAmount('');
       setStatus('Pending');
@@ -495,11 +523,34 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
     }
   };
 
-  const handleSaveInlineEdit = async (group, field) => {
+  const handleSaveInlineEdit = async (group, field, overrideValue) => {
     try {
-      let nextValue = editingValue.trim();
+      let nextValue = (overrideValue !== undefined ? String(overrideValue) : editingValue).trim();
 
-      if (field === 'phone' && nextValue) {
+      if (field === 'name') {
+        if (!nextValue) {
+          notify.error('Customer name cannot be empty.');
+          return;
+        }
+        if (nextValue === String(group.name || '').trim()) {
+          setEditingRecordId(null);
+          return;
+        }
+        const { duplicateNameCustomer } = findDuplicateCustomer(
+          [...(directoryRecords || []), ...(records || [])],
+          {
+            name: nextValue,
+            excludeId: group.directoryId || null,
+            excludeNameKey: group.nameLower || group.name
+          }
+        );
+        if (duplicateNameCustomer) {
+          notify.error(`Customer "${duplicateNameCustomer.name}" already exists.`);
+          return;
+        }
+      }
+
+      if ((field === 'phone' || field === 'phone2') && nextValue) {
         const phoneCheck = validateTextLkPhone(nextValue, { required: false });
         if (!phoneCheck.valid) {
           notify.error(phoneCheck.error || 'Invalid Text.lk phone number format.');
@@ -507,12 +558,18 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
         }
         nextValue = phoneCheck.formatted;
 
+        const otherOwnPhone = field === 'phone' ? group.phone2 : group.phone;
+        if (otherOwnPhone && validateTextLkPhone(otherOwnPhone).formatted === nextValue) {
+          notify.error('Phone Number 1 and Phone Number 2 cannot be the same.');
+          return;
+        }
+
         const { duplicatePhoneCustomer } = findDuplicateCustomer(
           [...(directoryRecords || []), ...(records || [])],
           {
             phone: nextValue,
             excludeId: group.directoryId || null,
-            excludeNameKey: group.nameKey
+            excludeNameKey: group.nameLower || group.name
           }
         );
         if (duplicatePhoneCustomer) {
@@ -528,12 +585,21 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
           field === 'phone' ? nextValue : group.phone,
           field === 'area' ? nextValue : group.area
         ));
-      if (group.directoryId) {
+      if (custId) {
         await customerService.updateCustomer(custId, { [field]: nextValue });
       }
       setEditingRecordId(null);
-      fetchRecords();
-      notify.success(`${field === 'phone' ? 'Phone' : 'Area'} updated!`);
+      await fetchRecords();
+      if (onDataChanged) await onDataChanged();
+      notify.success(
+        field === 'name'
+          ? 'Customer name updated!'
+          : field === 'phone'
+            ? (nextValue ? 'Phone number updated!' : 'Phone number cleared!')
+            : field === 'phone2'
+              ? (nextValue ? 'Phone Number 2 updated!' : 'Phone Number 2 cleared!')
+              : 'Area updated!'
+      );
     } catch (err) {
       console.error(`Failed to update ${field}:`, err);
       notify.error(err.message || `Failed to update ${field}`);
@@ -626,7 +692,7 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
       {
         phone: formattedPhone,
         excludeId: phoneModalCustomer.directoryId || null,
-        excludeNameKey: phoneModalCustomer.nameKey
+        excludeNameKey: phoneModalCustomer.nameLower || phoneModalCustomer.name
       }
     );
     if (duplicatePhoneCustomer) {
@@ -670,19 +736,43 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
     [effectiveSalesHistory]
   );
 
-  // Group Records logic
+  // Group Records logic (key each directory row by dir.id so uploaded duplicates never overwrite each other)
   const allGrouped = useMemo(() => {
     const acc = {};
+    const firstDirKeyByName = new Map();
+    const billsByCustomerId = new Map();
+    const billsByCustomerName = new Map();
+
+    (effectiveSalesHistory || []).forEach((s) => {
+      if (s?.customerId) {
+        billsByCustomerId.set(s.customerId, (billsByCustomerId.get(s.customerId) || 0) + 1);
+      }
+      const nKey = String(s?.customerName || s?.customer || '').trim().toLowerCase();
+      if (nKey && nKey !== 'no name provided' && nKey !== 'walk-in' && nKey !== 'walk-in customer') {
+        billsByCustomerName.set(nKey, (billsByCustomerName.get(nKey) || 0) + 1);
+      }
+    });
 
     (directoryRecords || []).forEach((dir) => {
-      const key = dir.name?.trim().toLowerCase() || 'unnamed';
-      acc[key] = {
-        nameKey: key,
+      const nameLower = dir.name?.trim().toLowerCase() || 'unnamed';
+      const rowKey = dir.id ? `dir:${dir.id}` : `name:${nameLower}`;
+      const isFirstForName = !firstDirKeyByName.has(nameLower);
+      if (isFirstForName) {
+        firstDirKeyByName.set(nameLower, rowKey);
+      }
+      const idBills = dir.id ? billsByCustomerId.get(dir.id) || 0 : 0;
+      const legacyNameBills = isFirstForName ? billsByCustomerName.get(nameLower) || 0 : 0;
+
+      acc[rowKey] = {
+        nameKey: rowKey,
+        nameLower,
         name: dir.name,
         phone: dir.phone || '',
+        phone2: dir.phone2 || '',
         area: dir.area || '',
-        mostVisited: autoStarredInfo.starredKeys.has(key),
-        recentBillCount: autoStarredInfo.billCounts.get(key) || 0,
+        mostVisited: isFirstForName && autoStarredInfo.starredKeys.has(nameLower),
+        recentBillCount: isFirstForName ? autoStarredInfo.billCounts.get(nameLower) || 0 : 0,
+        allTimeBillCount: idBills || legacyNameBills,
         records: [],
         totalPending: 0,
         advanceBalance: 0,
@@ -690,38 +780,60 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
         hasAdvance: false,
         hasPosArrears: false,
         directoryId: dir.id,
-        isOnlyDirectory: true
+        createdAt: dir.createdAt || dir.timestamp || null,
+        isOnlyDirectory: true,
+        hasDuplicatePhone: false,
+        duplicateReason: '',
+        duplicateClusterKeys: [],
+        primaryDupPhoneKey: ''
       };
     });
 
     (records || []).forEach((record) => {
-      const key = record.name?.trim().toLowerCase() || 'unnamed';
-      if (!acc[key]) {
-        acc[key] = {
-          nameKey: key,
+      const nameLower = record.name?.trim().toLowerCase() || 'unnamed';
+      const idKey = record.customerId ? `dir:${record.customerId}` : '';
+      const targetKey = (idKey && acc[idKey])
+        ? idKey
+        : (firstDirKeyByName.get(nameLower) || `due:${nameLower}`);
+
+      if (!acc[targetKey]) {
+        acc[targetKey] = {
+          nameKey: targetKey,
+          nameLower,
           name: record.name,
           phone: record.phone || '',
+          phone2: '',
           area: record.area || '',
-          mostVisited: autoStarredInfo.starredKeys.has(key),
-          recentBillCount: autoStarredInfo.billCounts.get(key) || 0,
+          mostVisited: autoStarredInfo.starredKeys.has(nameLower),
+          recentBillCount: autoStarredInfo.billCounts.get(nameLower) || 0,
+          allTimeBillCount: billsByCustomerName.get(nameLower) || 0,
           records: [],
           totalPending: 0,
           advanceBalance: 0,
           hasPending: false,
           hasAdvance: false,
           hasPosArrears: false,
-          directoryId: null,
-          isOnlyDirectory: false
+          directoryId: record.customerId || null,
+          isOnlyDirectory: false,
+          hasDuplicatePhone: false,
+          duplicateReason: '',
+          duplicateClusterKeys: [],
+          primaryDupPhoneKey: ''
         };
       }
-      acc[key].isOnlyDirectory = false;
-      acc[key].records.push(record);
-      if (record.isPosArrears) acc[key].hasPosArrears = true;
-      if (!acc[key].phone && record.phone) acc[key].phone = record.phone;
-      if (!acc[key].area && record.area) acc[key].area = record.area;
+      acc[targetKey].isOnlyDirectory = false;
+      acc[targetKey].records.push(record);
+      if (record.isPosArrears) acc[targetKey].hasPosArrears = true;
+      if (!acc[targetKey].phone && record.phone) acc[targetKey].phone = record.phone;
+      if (!acc[targetKey].area && record.area) acc[targetKey].area = record.area;
     });
 
-    Object.values(acc).forEach((group) => {
+    const groupsList = Object.values(acc);
+    const phoneClusterMap = new Map();
+    const nameClusterMap = new Map();
+    const ignoredDupNames = new Set(['unnamed', 'no name provided', 'walk-in', 'walk-in customer', 'unknown']);
+
+    groupsList.forEach((group) => {
       let pendingTotal = 0;
       let paymentTotal = 0;
 
@@ -748,10 +860,56 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
         group.totalPending = 0;
         group.advanceBalance = 0;
       }
+
+      const keys = Array.from(
+        new Set([getPhoneCompareKey(group.phone), getPhoneCompareKey(group.phone2)].filter(Boolean))
+      );
+      keys.forEach((pk) => {
+        if (!phoneClusterMap.has(pk)) phoneClusterMap.set(pk, []);
+        phoneClusterMap.get(pk).push(group.nameKey);
+      });
+
+      const cleanLower = group.nameLower || String(group.name || '').trim().toLowerCase();
+      if (cleanLower && !ignoredDupNames.has(cleanLower)) {
+        if (!nameClusterMap.has(cleanLower)) nameClusterMap.set(cleanLower, []);
+        nameClusterMap.get(cleanLower).push(group.nameKey);
+      }
     });
 
-    return Object.values(acc);
-  }, [records, directoryRecords, autoStarredInfo]);
+    groupsList.forEach((group) => {
+      const keys = [getPhoneCompareKey(group.phone), getPhoneCompareKey(group.phone2)].filter(Boolean);
+      const peerKeySet = new Set();
+      let firstDupKey = '';
+      let matchedPhone = false;
+      let matchedName = false;
+
+      keys.forEach((pk) => {
+        const owners = phoneClusterMap.get(pk) || [];
+        if (owners.length > 1) {
+          matchedPhone = true;
+          if (!firstDupKey) firstDupKey = `p:${pk}`;
+          owners.forEach((ok) => peerKeySet.add(ok));
+        }
+      });
+
+      const cleanLower = group.nameLower || String(group.name || '').trim().toLowerCase();
+      const nameOwners = cleanLower ? nameClusterMap.get(cleanLower) || [] : [];
+      if (nameOwners.length > 1) {
+        matchedName = true;
+        if (!firstDupKey) firstDupKey = `n:${cleanLower}`;
+        nameOwners.forEach((ok) => peerKeySet.add(ok));
+      }
+
+      if (peerKeySet.size > 1) {
+        group.hasDuplicatePhone = true;
+        group.duplicateReason = matchedPhone && matchedName ? 'both' : matchedPhone ? 'phone' : 'name';
+        group.duplicateClusterKeys = Array.from(peerKeySet);
+        group.primaryDupPhoneKey = firstDupKey;
+      }
+    });
+
+    return groupsList;
+  }, [records, directoryRecords, effectiveSalesHistory, autoStarredInfo]);
 
   // Extract unique areas
   const uniqueAreas = useMemo(() => {
@@ -773,12 +931,14 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
         q &&
         !(g.name || '').toLowerCase().includes(q) &&
         !(g.phone || '').toLowerCase().includes(q) &&
+        !(g.phone2 || '').toLowerCase().includes(q) &&
         !(g.area || '').toLowerCase().includes(q)
       ) {
         return false;
       }
       if (qArea && !(g.area || '').toLowerCase().includes(qArea)) return false;
-      if (qPhone && !(g.phone || '').includes(qPhone)) return false;
+      if (qPhone && !(g.phone || '').includes(qPhone) && !(g.phone2 || '').includes(qPhone)) return false;
+      if (showDuplicatesOnly && !g.hasDuplicatePhone) return false;
 
       if (activeCustomersTab === 'dues') {
         if (duesStatusFilter === 'PENDING' && !g.hasPending) return false;
@@ -799,6 +959,11 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
       (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
 
     list.sort((a, b) => {
+      if (showDuplicatesOnly) {
+        const phoneCmp = (a.primaryDupPhoneKey || '').localeCompare(b.primaryDupPhoneKey || '');
+        if (phoneCmp !== 0) return phoneCmp;
+        return (b.allTimeBillCount || 0) - (a.allTimeBillCount || 0) || compareNames(a, b);
+      }
       if (effectiveSortBy === 'due-desc') return b.totalPending - a.totalPending || compareNames(a, b);
       if (effectiveSortBy === 'advance-desc') return b.advanceBalance - a.advanceBalance || compareNames(a, b);
       if (effectiveSortBy === 'fav-desc') {
@@ -811,7 +976,7 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
     });
 
     return list;
-  }, [allGrouped, searchCustomer, searchArea, searchPhone, activeCustomersTab, duesStatusFilter, sortBy]);
+  }, [allGrouped, searchCustomer, searchArea, searchPhone, showDuplicatesOnly, activeCustomersTab, duesStatusFilter, sortBy]);
 
   // Summary metrics
   const kpiStats = useMemo(() => {
@@ -858,6 +1023,139 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
     [allGrouped, selectedKeys]
   );
 
+  const duplicatePhoneContactsCount = useMemo(
+    () => allGrouped.filter((g) => g.hasDuplicatePhone).length,
+    [allGrouped]
+  );
+
+  // Build Auto Merge plan for exact same-name duplicates: keep oldest profile & records intact, add new phones only
+  const sameNameAutoMergePlan = useMemo(() => {
+    const ignoredNames = new Set(['unnamed', 'no name provided', 'walk-in', 'walk-in customer', 'unknown']);
+    const byName = new Map();
+
+    allGrouped.forEach((g) => {
+      if (!g.directoryId) return;
+      const cleanLower = g.nameLower || String(g.name || '').trim().toLowerCase();
+      if (!cleanLower || ignoredNames.has(cleanLower)) return;
+      if (!byName.has(cleanLower)) byName.set(cleanLower, []);
+      byName.get(cleanLower).push(g);
+    });
+
+    const getTimeMs = (val) => {
+      if (!val) return Number.MAX_SAFE_INTEGER;
+      const ms = new Date(val).getTime();
+      return Number.isFinite(ms) ? ms : Number.MAX_SAFE_INTEGER;
+    };
+
+    const plan = [];
+    byName.forEach((rows) => {
+      if (rows.length < 2) return;
+
+      const sorted = [...rows].sort((a, b) => {
+        const timeDiff = getTimeMs(a.createdAt) - getTimeMs(b.createdAt);
+        if (timeDiff !== 0) return timeDiff;
+        const historyDiff =
+          (b.allTimeBillCount || 0) + (b.records?.length || 0) - ((a.allTimeBillCount || 0) + (a.records?.length || 0));
+        return historyDiff;
+      });
+
+      const primary = sorted[0];
+      const duplicates = sorted.slice(1);
+
+      let nextPhone = primary.phone || '';
+      let nextPhone2 = primary.phone2 || '';
+      const seenKeys = new Set(
+        [getPhoneCompareKey(nextPhone), getPhoneCompareKey(nextPhone2)].filter(Boolean)
+      );
+      const addedPhones = [];
+      const unplacedPhones = [];
+
+      duplicates.forEach((dup) => {
+        [dup.phone, dup.phone2].forEach((rawCandidate) => {
+          const trimmed = String(rawCandidate || '').trim();
+          if (!trimmed) return;
+          const check = validateTextLkPhone(trimmed, { required: false });
+          const normalized = check.valid ? check.formatted : trimmed;
+          const cmpKey = getPhoneCompareKey(normalized);
+          if (!cmpKey || seenKeys.has(cmpKey)) return;
+
+          if (!String(nextPhone || '').trim()) {
+            nextPhone = normalized;
+            seenKeys.add(cmpKey);
+            addedPhones.push(normalized);
+          } else if (!String(nextPhone2 || '').trim()) {
+            nextPhone2 = normalized;
+            seenKeys.add(cmpKey);
+            addedPhones.push(normalized);
+          } else {
+            seenKeys.add(cmpKey);
+            unplacedPhones.push(normalized);
+          }
+        });
+      });
+
+      const phoneChanged =
+        String(nextPhone || '') !== String(primary.phone || '') ||
+        String(nextPhone2 || '') !== String(primary.phone2 || '');
+
+      const totalBills = rows.reduce((sum, r) => sum + (r.allTimeBillCount || 0), 0);
+      const totalDues = rows.reduce((sum, r) => sum + (r.records?.length || 0), 0);
+
+      plan.push({
+        nameKey: primary.nameKey,
+        name: primary.name,
+        area: primary.area || '',
+        primaryDirectoryId: primary.directoryId,
+        existingPhone: primary.phone || '',
+        existingPhone2: primary.phone2 || '',
+        nextPhone,
+        nextPhone2,
+        addedPhones,
+        unplacedPhones,
+        phoneChanged,
+        duplicateCount: duplicates.length,
+        duplicateDirectoryIds: duplicates.map((d) => d.directoryId).filter(Boolean),
+        dueRecordIds: duplicates.flatMap((d) => (d.records || []).map((r) => r.id).filter(Boolean)),
+        billCount: totalBills,
+        dueCount: totalDues
+      });
+    });
+
+    return plan;
+  }, [allGrouped]);
+
+  const handleConfirmAutoMerge = async (selectedClusters = sameNameAutoMergePlan) => {
+    const targetClusters = Array.isArray(selectedClusters) && selectedClusters.length > 0
+      ? selectedClusters
+      : [];
+    if (targetClusters.length === 0) return;
+    setIsAutoMerging(true);
+    try {
+      const result = await customerService.autoMergeSameNameClusters(targetClusters);
+      notify.success(
+        `Auto-merged ${result.mergedGroups} same-name group${result.mergedGroups === 1 ? '' : 's'} — new phone numbers added without altering records.`
+      );
+      setIsAutoMergeModalOpen(false);
+      setSelectedKeys(new Set());
+      await fetchRecords();
+      if (onDataChanged) await onDataChanged();
+    } catch (err) {
+      console.error('Auto merge failed:', err);
+      notify.error(err.message || 'Failed to auto-merge duplicate names.');
+    } finally {
+      setIsAutoMerging(false);
+    }
+  };
+
+  const handleQuickMergeDuplicate = (group) => {
+    const cluster = Array.isArray(group?.duplicateClusterKeys) && group.duplicateClusterKeys.length > 1
+      ? group.duplicateClusterKeys
+      : [group?.nameKey].filter(Boolean);
+    if (cluster.length < 2) return;
+    setSelectedKeys(new Set(cluster));
+    setIsMergeModalOpen(true);
+  };
+
   const handleSelectAllFiltered = () => {
     setSelectedKeys(new Set(filteredGroups.map((g) => g.nameKey)));
   };
@@ -866,10 +1164,11 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
     setIsMerging(true);
     try {
       await customerService.mergeCustomers(payload);
-      notify.success(`Merged ${selectedGroups.length} customers into "${payload.targetName}"`);
+      notify.success(`Merged ${selectedGroups.length} customers into "${payload.targetName}" (all bills & dues preserved)`);
       setIsMergeModalOpen(false);
       setSelectedKeys(new Set());
-      fetchRecords();
+      await fetchRecords();
+      if (onDataChanged) await onDataChanged();
     } catch (err) {
       console.error('Merge failed:', err);
       notify.error(err.message || 'Failed to merge selected customers.');
@@ -916,6 +1215,7 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
     searchCustomer.trim() ||
       searchArea ||
       searchPhone.trim() ||
+      showDuplicatesOnly ||
       (activeCustomersTab === 'dues' && (duesStatusFilter !== 'ALL' || sortBy !== 'due-desc')) ||
       (activeCustomersTab === 'all' && sortBy !== 'name-asc' && sortBy !== 'due-desc' && sortBy !== 'advance-desc')
   );
@@ -925,6 +1225,7 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
     setSearchCustomer('');
     setSearchArea('');
     setSearchPhone('');
+    setShowDuplicatesOnly(false);
     setDuesStatusFilter('ALL');
     setSortBy(activeCustomersTab === 'all' ? 'name-asc' : 'due-desc');
     setCurrentPage(1);
@@ -1002,6 +1303,14 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
         hasActiveFilters={hasActiveFilters}
         onResetFilters={handleResetFilters}
         filteredCount={filteredGroups.length}
+        duplicatePhonesCount={duplicatePhoneContactsCount}
+        showDuplicatesOnly={showDuplicatesOnly}
+        onToggleDuplicatesOnly={() => {
+          setShowDuplicatesOnly((prev) => !prev);
+          setCurrentPage(1);
+        }}
+        autoMergeCount={sameNameAutoMergePlan.length}
+        onOpenAutoMerge={() => setIsAutoMergeModalOpen(true)}
       />
 
       <CustomersBulkActionBar
@@ -1019,6 +1328,8 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
           setName={setName}
           phone={phone}
           setPhone={setPhone}
+          phone2={phone2}
+          setPhone2={setPhone2}
           area={area}
           setArea={setArea}
           amount={amount}
@@ -1073,6 +1384,7 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
         selectedKeys={selectedKeys}
         onToggleSelect={handleToggleSelect}
         onToggleSelectPage={handleToggleSelectPage}
+        onQuickMergeDuplicate={handleQuickMergeDuplicate}
         onDeleteCustomerOrGroup={(group) => {
           if (activeCustomersTab === 'all') {
             setDeleteCustomerData(group);
@@ -1161,8 +1473,14 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
           <ImportContactsCsvModal
             isOpen={isCsvImportOpen}
             onClose={() => setIsCsvImportOpen(false)}
-            existingCustomers={directoryRecords}
-            onImported={fetchRecords}
+            existingCustomers={allGrouped}
+            onImported={async () => {
+              setActiveCustomersTab('all');
+              setSortBy('name-asc');
+              setCurrentPage(1);
+              await fetchRecords();
+              if (onDataChanged) await onDataChanged();
+            }}
           />
         )}
       </Suspense>
@@ -1201,6 +1519,15 @@ export default function Customers({ isAdmin, salesHistory: propSalesHistory = nu
         onClose={() => !isMerging && setIsMergeModalOpen(false)}
         onConfirmMerge={handleConfirmMerge}
         isMerging={isMerging}
+      />
+
+      {/* Auto Merge Same-Name Duplicates Preview Modal */}
+      <AutoMergePreviewModal
+        isOpen={isAutoMergeModalOpen}
+        clusters={sameNameAutoMergePlan}
+        onClose={() => !isAutoMerging && setIsAutoMergeModalOpen(false)}
+        onConfirmAutoMerge={handleConfirmAutoMerge}
+        isAutoMerging={isAutoMerging}
       />
 
       {/* Bulk Delete Selected Customers Confirmation Modal */}
